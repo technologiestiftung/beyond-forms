@@ -85,7 +85,7 @@
 
     "bank_name": "Berliner Volksbank",
     "account_holder": "Sabine Reinhardt",
-    "iban": "DE29100900004512873600",
+    "iban": "DE23100900004512873600",
     "bic": "BEVODEBB",
 
     "has_received_previous_benefits": true,
@@ -223,7 +223,7 @@
       "user_error_code": "OLD_STATEMENT_WARNING",
       "internal_error_log": "Demo fixture: statement period ends more than three months before the application date.",
       "raw_data": {
-        "iban": "DE29100900004512873600",
+        "iban": "DE23100900004512873600",
         "account_holder_name": "Sabine Reinhardt",
         "statement_period_start": "2026-01-01",
         "statement_period_end": "2026-03-31",
