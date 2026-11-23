@@ -11,6 +11,7 @@ from app.domain.registry import form_registry, field_registry
 from app.validation.verified_fields import validate_document_verified_fields, validate_profile_fields
 from app.domain.decision_tree import DecisionTreeEvaluator
 from app.validation.error_formatting import format_validation_errors
+from app.validation.missing_fields import find_missing_fields
 
 logger = logging.getLogger(__name__)
 
@@ -133,6 +134,13 @@ async def validate(
             )
 
         return {"validation_type": "partial", **resp_metadata}
+
+
+@app.post("/missing-fields")
+async def missing_fields(request: FormRequestBody = Body(...)):
+    form_class = form_registry.get_or_404(request.form_type)
+    fields = find_missing_fields(form_class, request.form_content)
+    return {"missing_fields": fields, "missing_field_count": len(fields), "is_complete": not fields}
 
 
 class BatchValidationRequest(BaseModel):
