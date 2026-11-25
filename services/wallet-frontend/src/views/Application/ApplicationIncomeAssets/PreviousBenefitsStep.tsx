@@ -6,8 +6,10 @@ import { PrimaryButton } from "../../../components/ui/PrimaryButton";
 interface PreviousBenefitsStepProps {
 	hasReceivedPreviousBenefits: boolean | null;
 	setHasReceivedPreviousBenefits: (val: boolean | null) => void;
-	previousBenefitsPeriod: string;
-	setPreviousBenefitsPeriod: (val: string) => void;
+	previousBenefitsStartDate: string;
+	setPreviousBenefitsStartDate: (val: string) => void;
+	previousBenefitsEndDate: string;
+	setPreviousBenefitsEndDate: (val: string) => void;
 	previousBenefitsAuthority: string;
 	setPreviousBenefitsAuthority: (val: string) => void;
 	previousBenefitsRefNo: string;
@@ -18,8 +20,10 @@ interface PreviousBenefitsStepProps {
 export const PreviousBenefitsStep: React.FC<PreviousBenefitsStepProps> = ({
 	hasReceivedPreviousBenefits,
 	setHasReceivedPreviousBenefits,
-	previousBenefitsPeriod,
-	setPreviousBenefitsPeriod,
+	previousBenefitsStartDate,
+	setPreviousBenefitsStartDate,
+	previousBenefitsEndDate,
+	setPreviousBenefitsEndDate,
 	previousBenefitsAuthority,
 	setPreviousBenefitsAuthority,
 	previousBenefitsRefNo,
@@ -52,19 +56,31 @@ export const PreviousBenefitsStep: React.FC<PreviousBenefitsStepProps> = ({
 				<div className="flex flex-col gap-4 mt-2 p-5 bg-slate-50 rounded-2xl border border-slate-100 animate-fadeIn">
 					<div className="flex flex-col gap-1.5">
 						<label
-							htmlFor="prev-benefits-type"
+							htmlFor="prev-benefits-start"
 							className="text-xs font-extrabold text-slate-800"
 						>
-							{t("financial.questions.previous_benefits_type_label")}
+							{t("financial.questions.previous_benefits_start_label")}
 						</label>
 						<input
-							id="prev-benefits-type"
-							type="text"
-							value={previousBenefitsPeriod}
-							onChange={(e) => setPreviousBenefitsPeriod(e.target.value)}
-							placeholder={t(
-								"financial.questions.previous_benefits_type_placeholder",
-							)}
+							id="prev-benefits-start"
+							type="date"
+							value={previousBenefitsStartDate}
+							onChange={(e) => setPreviousBenefitsStartDate(e.target.value)}
+							className="p-3.5 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-primary-blue-500 focus:outline-none"
+						/>
+					</div>
+					<div className="flex flex-col gap-1.5">
+						<label
+							htmlFor="prev-benefits-end"
+							className="text-xs font-extrabold text-slate-800"
+						>
+							{t("financial.questions.previous_benefits_end_label")}
+						</label>
+						<input
+							id="prev-benefits-end"
+							type="date"
+							value={previousBenefitsEndDate}
+							onChange={(e) => setPreviousBenefitsEndDate(e.target.value)}
 							className="p-3.5 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-primary-blue-500 focus:outline-none"
 						/>
 					</div>

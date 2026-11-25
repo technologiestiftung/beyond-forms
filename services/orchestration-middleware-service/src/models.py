@@ -282,7 +282,8 @@ class UsersBase(SQLModel):
     pension_insurance_no: str | None = Field(default=None, max_length=255)
     has_received_previous_benefits: bool | None = None
     previous_benefits_authority: str | None = Field(default=None, max_length=255)
-    previous_benefits_period: str | None = Field(default=None, max_length=255)
+    previous_benefits_start_date: datetime.date | None = None
+    previous_benefits_end_date: datetime.date | None = None
     previous_benefits_ref_no: str | None = Field(default=None, max_length=255)
     has_applied_for_asylum_benefits: bool | None = None
     is_currently_employed: bool | None = None
@@ -423,6 +424,7 @@ class UsersUpdate(UsersBase):
 
 class Users(UsersBase, table=True):
     __table_args__ = (
+        CheckConstraint('previous_benefits_start_date IS NULL OR previous_benefits_end_date IS NULL OR previous_benefits_end_date >= previous_benefits_start_date', name='users_previous_benefits_period'),
         CheckConstraint('inpatient_facility_move_in_date IS NULL OR inpatient_facility_assigned_until IS NULL OR inpatient_facility_assigned_until >= inpatient_facility_move_in_date', name='users_facility_period'),
         UniqueConstraint('authentik_id', name='users_authentik_id_key'),
         UniqueConstraint('phone_number', name='users_phone_number_key')
@@ -475,7 +477,8 @@ class AssociatedPersonsBase(SQLModel):
     displaced_issued_by: str | None = Field(default=None, max_length=255)
     has_received_previous_benefits: bool | None = None
     previous_benefits_authority: str | None = Field(default=None, max_length=255)
-    previous_benefits_period: str | None = Field(default=None, max_length=255)
+    previous_benefits_start_date: datetime.date | None = None
+    previous_benefits_end_date: datetime.date | None = None
     previous_benefits_ref_no: str | None = Field(default=None, max_length=255)
     has_disability_id: bool | None = None
     disability_valid_until: datetime.date | None = None
@@ -526,6 +529,7 @@ class AssociatedPersons(AssociatedPersonsBase, table=True):
     __table_args__ = (
         CheckConstraint("date_of_birth IS NULL OR date_of_birth >= '1900-01-01'::date AND date_of_birth <= CURRENT_DATE", name='associated_persons_dob_plausible'),
         CheckConstraint('inpatient_facility_assigned_from IS NULL OR inpatient_facility_assigned_until IS NULL OR inpatient_facility_assigned_until >= inpatient_facility_assigned_from', name='associated_persons_facility_period'),
+        CheckConstraint('previous_benefits_start_date IS NULL OR previous_benefits_end_date IS NULL OR previous_benefits_end_date >= previous_benefits_start_date', name='associated_persons_previous_benefits_period'),
         CheckConstraint('reduced_work_capacity_start_date IS NULL OR reduced_work_capacity_end_date IS NULL OR reduced_work_capacity_end_date >= reduced_work_capacity_start_date', name='associated_persons_work_capacity_period'),
         Index('associated_persons_user_id_idx', 'user_id', 'sort_order')
     )

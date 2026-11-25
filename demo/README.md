@@ -163,8 +163,8 @@ hot-water supply, and duration of benefit receipt beyond free text. All filed as
 
 **Prior benefit receipt.** All three personas are prior recipients, which used to make every
 one of them un-submittable: the validation engine requires `previous_benefits_end_date` whenever
-`has_received_benefits_before` is true, and `mappers.py` never emitted it. Now parsed from
-the free-text `previous_benefits_period` — a real date column is still the right fix.
+`has_received_benefits_before` is true, and `mappers.py` never emitted it. The profile now
+stores the approval period as `previous_benefits_start_date` / `previous_benefits_end_date`.
 
 **Sandor is deliberately not submittable, and the reason is a finding.** `/validate-form`
 requires `pension_insurance_provider` and `pension_insurance_number` unconditionally, but a

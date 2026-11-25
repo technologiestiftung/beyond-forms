@@ -1,3 +1,4 @@
+import datetime
 import io
 import uuid
 from unittest.mock import MagicMock, patch, AsyncMock
@@ -123,14 +124,19 @@ def test_update_profile_persists_wizard_fields(mock_post, mock_db):
 
     payload = {
         "previous_benefits_authority": "Sozialamt Mitte",
-        "previous_benefits_period": "01/2023 - 12/2024",
+        "previous_benefits_start_date": "2023-01-01",
+        "previous_benefits_end_date": "2024-12-31",
         "previous_benefits_ref_no": "GS-4711",
         "has_inpatient_facility_accommodation": True,
     }
     response = client.post("/profile", json=payload)
 
     assert response.status_code == 200
-    assert {key: getattr(mock_user, key) for key in payload} == payload
+    assert {key: getattr(mock_user, key) for key in payload} == {
+        **payload,
+        "previous_benefits_start_date": datetime.date(2023, 1, 1),
+        "previous_benefits_end_date": datetime.date(2024, 12, 31),
+    }
 
 
 @patch("requests.post")

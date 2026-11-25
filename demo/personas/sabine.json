@@ -90,7 +90,8 @@
 
     "has_received_previous_benefits": true,
     "previous_benefits_authority": "Bezirksamt Mitte von Berlin, Wohngeldstelle",
-    "previous_benefits_period": "01.05.2024 - 31.07.2026",
+    "previous_benefits_start_date": "2024-05-01",
+    "previous_benefits_end_date": "2026-07-31",
     "previous_benefits_ref_no": "WG-MI-2024-30918",
     "has_applied_for_asylum_benefits": false,
     "has_applied_for_benefits_awaiting_decision": false,

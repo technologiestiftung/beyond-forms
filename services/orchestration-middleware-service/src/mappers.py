@@ -371,7 +371,8 @@ def map_flat_to_validation_engine_payload(db_user: DbUser) -> dict:
     has_rec_prev = (
         None if isinstance(db_user.has_received_previous_benefits, Mock) else db_user.has_received_previous_benefits
     )
-    prev_period = None if isinstance(db_user.previous_benefits_period, Mock) else db_user.previous_benefits_period
+    prev_end = db_user.previous_benefits_end_date
+    prev_period = prev_end.isoformat() if isinstance(prev_end, datetime.date) else None
     prev_auth = None if isinstance(db_user.previous_benefits_authority, Mock) else db_user.previous_benefits_authority
     prev_ref = None if isinstance(db_user.previous_benefits_ref_no, Mock) else db_user.previous_benefits_ref_no
 

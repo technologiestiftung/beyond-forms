@@ -122,7 +122,8 @@ class AssociatedPersonSchema(BaseModel):
     displaced_issued_by: Optional[str] = Field(None, max_length=255)
     has_received_previous_benefits: Optional[bool] = None
     previous_benefits_authority: Optional[str] = Field(None, max_length=255)
-    previous_benefits_period: Optional[str] = Field(None, max_length=255)
+    previous_benefits_start_date: Optional[date] = None
+    previous_benefits_end_date: Optional[date] = None
     previous_benefits_ref_no: Optional[str] = Field(None, max_length=255)
     has_disability_id: Optional[bool] = None
     disability_valid_until: Optional[date] = None
@@ -240,7 +241,8 @@ class UserProfileValidationSchema(BaseModel):
     is_currently_employed: Optional[bool] = None
     has_received_previous_benefits: Optional[bool] = None
     previous_benefits_authority: Optional[str] = Field(None, max_length=255)
-    previous_benefits_period: Optional[str] = Field(None, max_length=255)
+    previous_benefits_start_date: Optional[date] = None
+    previous_benefits_end_date: Optional[date] = None
     previous_benefits_ref_no: Optional[str] = Field(None, max_length=255)
     has_assets: Optional[bool] = None
     assets_description: Optional[str] = Field(None, max_length=1000)
@@ -370,7 +372,8 @@ class UserInformationUpdateSchema(BaseModel):
     pension_insurance_no: Optional[str] = Field(None, description="Pension insurance number")
     has_received_previous_benefits: Optional[bool] = Field(None, description="Has received previous benefits")
     previous_benefits_authority: Optional[str] = Field(None, description="Previous benefits authority")
-    previous_benefits_period: Optional[str] = Field(None, description="Previous benefits period")
+    previous_benefits_start_date: Optional[date] = Field(None, description="Previous benefits approved from")
+    previous_benefits_end_date: Optional[date] = Field(None, description="Previous benefits approved until")
     previous_benefits_ref_no: Optional[str] = Field(None, description="Previous benefits reference number")
     has_applied_for_asylum_benefits: Optional[bool] = Field(None, description="Has applied for asylum benefits")
     is_currently_employed: Optional[bool] = Field(None, description="Is currently employed")

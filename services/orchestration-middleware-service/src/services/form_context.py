@@ -75,17 +75,11 @@ def _blz_from_iban(iban: Any) -> Any:
     return cleaned[4:12]
 
 
-_DATE_RE = re.compile(r"\d{2}\.\d{2}\.\d{4}")
-_ZIP_CITY_RE = re.compile(r"^(\d{5})\s+(.+)$")
-_STREET_RE = re.compile(r"^(.+?)\s+(\d+\s*[a-zA-Z]?(?:\s*[-/]\s*\d+\s*[a-zA-Z]?)?)$")
-
-
 def previous_benefits_context(user_row: Dict[str, Any]) -> Dict[str, Any]:
-    """Splits the free-text period and authority the form asks for field by field. A period
-    with a single date is read as its end, matching how the demo personas record an ongoing
-    claim. The authority is "Name, ..., Straße Nr, PLZ Ort"; whatever does not parse stays
-    whole in the name rather than being guessed into a wrong field."""
-    dates = _DATE_RE.findall(user_row.get("previous_benefits_period") or "")
+    """Splits the authority the form asks for field by field. The authority is
+    "Name, ..., Straße Nr, PLZ Ort"; whatever does not parse stays whole in the name rather
+    than being guessed into a wrong field."""
+    start, until = user_row.get("previous_benefits_start_date"), user_row.get("previous_benefits_end_date")
     parts = [part.strip() for part in (user_row.get("previous_benefits_authority") or "").split(",") if part.strip()]
     zip_code = city = street = house_number = None
     if len(parts) > 2 and (zip_city := _ZIP_CITY_RE.match(parts[-1])) and (street_nr := _STREET_RE.match(parts[-2])):
@@ -109,19 +103,14 @@ def previous_benefits_context(user_row: Dict[str, Any]) -> Dict[str, Any]:
     # The form asks about the last three years; a claim counts if it ended inside that window
     # or is still running. No parseable end date leaves the answer open.
     within_three_years = None
-    if dates:
-        try:
-            until = datetime.datetime.strptime(dates[-1], "%d.%m.%Y").date()
-        except ValueError:
-            until = None
-        if until is not None:
-            today = datetime.date.today()
-            cutoff = today.replace(year=today.year - 3, day=28 if (today.month, today.day) == (2, 29) else today.day)
-            within_three_years = until >= cutoff
+    if until is not None:
+        today = datetime.date.today()
+        cutoff = today.replace(year=today.year - 3, day=28 if (today.month, today.day) == (2, 29) else today.day)
+        within_three_years = until >= cutoff
     return {
         "previous_benefits_kind": previous_kind,
-        "previous_benefits_from": dates[0] if len(dates) > 1 else None,
-        "previous_benefits_until": dates[-1] if dates else None,
+        "previous_benefits_from": start.strftime("%d.%m.%Y") if start else None,
+        "previous_benefits_until": until.strftime("%d.%m.%Y") if until else None,
         "previous_benefits_period_within_last_three_years": within_three_years,
         "previous_benefits_authority_name": ", ".join(parts) or None,
         "previous_benefits_authority_street": street,

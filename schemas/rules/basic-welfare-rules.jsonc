@@ -902,7 +902,7 @@
       ],
       "columns": [
         {
-          "column": "previous_benefits_period",
+          "column": "previous_benefits_end_date",
           "field": "applicant_information.applicant_previous_benefits_end"
         },
         {

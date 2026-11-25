@@ -20,8 +20,8 @@ const MOCK_TRANSLATIONS: Record<string, string> = {
 	"financial.questions.awaiting_benefits_ref_placeholder": "z.B. 12/345/67",
 	"financial.questions.previous_benefits_title":
 		"Hast Du in den letzten zwei Jahren Sozialleistungen erhalten?",
-	"financial.questions.previous_benefits_type_label": "Welche Leistung?",
-	"financial.questions.previous_benefits_type_placeholder": "z.B. Wohngeld",
+	"financial.questions.previous_benefits_start_label": "Erhalten von",
+	"financial.questions.previous_benefits_end_label": "Erhalten bis",
 	"financial.questions.previous_benefits_office_label": "Welche Stelle?",
 	"financial.questions.previous_benefits_office_placeholder":
 		"z.B. Wohnungsamt Berlin",
@@ -202,8 +202,11 @@ describe("ApplicationIncomeAssetsQuestions", () => {
 
 		// Choose "Ja"
 		fireEvent.click(screen.getByRole("button", { name: "Ja" }));
-		const prevType = await screen.findByPlaceholderText("z.B. Wohngeld");
-		fireEvent.change(prevType, { target: { value: "Wohngeld" } });
+		const prevStart = await screen.findByLabelText("Erhalten von");
+		fireEvent.change(prevStart, { target: { value: "2024-05-01" } });
+		fireEvent.change(screen.getByLabelText("Erhalten bis"), {
+			target: { value: "2026-07-31" },
+		});
 		fireEvent.change(screen.getByPlaceholderText("z.B. Wohnungsamt Berlin"), {
 			target: { value: "Wohnungsamt Berlin" },
 		});
@@ -218,7 +221,8 @@ describe("ApplicationIncomeAssetsQuestions", () => {
 				section: "personalData",
 				data: {
 					hasReceivedPreviousBenefits: true,
-					previousBenefitsPeriod: "Wohngeld",
+					previousBenefitsStartDate: "2024-05-01",
+					previousBenefitsEndDate: "2026-07-31",
 					previousBenefitsAuthority: "Wohnungsamt Berlin",
 					previousBenefitsRefNo: "Az. 9876-A",
 					validateEntireForm: false,
@@ -448,7 +452,8 @@ describe("ApplicationIncomeAssetsQuestions", () => {
 				section: "personalData",
 				data: {
 					hasReceivedPreviousBenefits: null,
-					previousBenefitsPeriod: null,
+					previousBenefitsStartDate: null,
+					previousBenefitsEndDate: null,
 					previousBenefitsAuthority: null,
 					previousBenefitsRefNo: null,
 					validateEntireForm: false,
