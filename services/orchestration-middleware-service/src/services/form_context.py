@@ -233,7 +233,7 @@ def money_context(entries: Iterable[Any], person_id: Any) -> Dict[str, Any]:
     claims = [row for row in rows if hasattr(row, "claim_kind")]
     all_income = sorted(
         (row for row in entries if hasattr(row, "income_type")),
-        key=lambda row: (row.person_id is not None, str(row.person_id), str(row.id)),
+        key=lambda row: (row.person_id is not None, str(row.person_id), list(IncomeType).index(row.income_type)),
     )
     return {
         "income": _with_pension_line(_entries_by_type(income, "income_type", "monthly_amount"), sum),

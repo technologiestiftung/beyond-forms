@@ -9,7 +9,16 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from src.db import get_db
 from src.main import app
-from src.models import IncomeEntries, UploadedFiles, UserDocuments, Users as DbUser, IncomeType, AssetType
+from src.models import (
+    AssociatedPersons,
+    AssociationType,
+    IncomeEntries,
+    UploadedFiles,
+    UserDocuments,
+    Users as DbUser,
+    IncomeType,
+    AssetType,
+)
 from src.services.user_service import UserService, get_user_service
 
 client = TestClient(app)
@@ -45,6 +54,23 @@ def override_dependencies(mock_db, mock_user_service):
     app.dependency_overrides[get_user_service] = lambda: mock_user_service
     yield
     app.dependency_overrides.clear()
+
+
+@patch("src.routes.user.run_background_gcs_cleanup")
+def test_get_profile_names_the_person_of_each_income_row(mock_cleanup, mock_db):
+    partner = AssociatedPersons(association_type=AssociationType.SPOUSE, sort_order=0)
+    mock_db.query.return_value.filter.return_value.first.return_value = DbUser(
+        id=uuid.uuid4(),
+        associated_persons=[partner],
+        income_entries=[
+            IncomeEntries(income_type=IncomeType.OLD_AGE_PENSION, monthly_amount=500),
+            IncomeEntries(income_type=IncomeType.OLD_AGE_PENSION, monthly_amount=300, person=partner),
+        ],
+    )
+
+    rows = client.get("/profile").json()["income_entries"]
+
+    assert [(row["person_sort_order"], row["monthly_amount"]) for row in rows] == [(None, "500"), (0, "300")]
 
 
 @patch("src.routes.user.run_background_gcs_cleanup")

@@ -22,6 +22,7 @@ from src.services.user_service import (
     UserService,
     get_user_service,
     write_profile_payload,
+    stored_money_row,
 )
 from src.utils import get_google_id_token
 from src.services.form_context import ENGINE_FORM_TYPES, profile_tree
@@ -78,7 +79,7 @@ def get_profile(
         AssociatedPersonsCreate.model_validate(person).model_dump(mode="json") for person in db_user.associated_persons
     ]
     user_data["income_entries"] = [
-        IncomeEntriesCreate.model_validate(row).model_dump(mode="json") for row in db_user.income_entries
+        stored_money_row(IncomeEntriesCreate, row) for row in db_user.income_entries
     ]
 
     return user_data

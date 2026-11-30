@@ -1,7 +1,19 @@
+import decimal
 import uuid
 from unittest.mock import MagicMock
-from src.models import UserDocuments, UploadedFiles, DocumentStatusType, UserApplications
-from src.services.user_service import UserService
+from src.models import (
+    AssociatedPersons,
+    AssociationType,
+    IncomeEntries,
+    IncomeType,
+    Users,
+    UsersUpdateWithRelations,
+    UserDocuments,
+    UploadedFiles,
+    DocumentStatusType,
+    UserApplications,
+)
+from src.services.user_service import UserService, write_profile_payload
 
 
 def test_cleanup_missing_gcs_files():
@@ -77,3 +89,27 @@ def test_get_or_create_user_application_creates_with_the_requested_form_type():
     assert created.form_type == "antrag_grundsicherung_im_alter"
     assert created.application_id == application_id
     db.flush.assert_called_once()
+
+
+def test_an_applicant_income_write_keeps_the_partners_row_of_the_same_type():
+    partner = AssociatedPersons(association_type=AssociationType.SPOUSE, sort_order=0)
+    user = Users(
+        associated_persons=[partner],
+        income_entries=[
+            IncomeEntries(income_type=IncomeType.OLD_AGE_PENSION, monthly_amount=decimal.Decimal("500")),
+            IncomeEntries(
+                income_type=IncomeType.OLD_AGE_PENSION,
+                monthly_amount=decimal.Decimal("300"),
+                awarding_office="DRV Bund",
+                person=partner,
+            ),
+        ],
+    )
+    payload = UsersUpdateWithRelations.model_validate(
+        {"income_entries": [{"income_type": "Old-Age Pension", "monthly_amount": 650}]}
+    )
+
+    write_profile_payload(MagicMock(), user, payload)
+
+    rows = {(row.person is partner, row.monthly_amount, row.awarding_office) for row in user.income_entries}
+    assert rows == {(False, 650, None), (True, 300, "DRV Bund")}

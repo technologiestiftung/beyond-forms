@@ -141,6 +141,15 @@ _MERGEABLE_MONEY_GRIDS: dict[str, tuple[type[BaseModel], str]] = {
 }
 
 
+def stored_money_row(schema: type[BaseModel], row: Any) -> dict:
+    """A stored money row in the shape a write sends it, naming its person by `sort_order`,
+    which the row itself does not hold."""
+    return {
+        **schema.model_validate(row).model_dump(mode="json"),
+        "person_sort_order": row.person.sort_order if row.person is not None else None,
+    }
+
+
 def _reconcile_money_grid_items(user_row: DbUser, key: str, items: object) -> object:
     spec = _MERGEABLE_MONEY_GRIDS.get(key)
     if spec is None or not isinstance(items, list):
@@ -149,7 +158,7 @@ def _reconcile_money_grid_items(user_row: DbUser, key: str, items: object) -> ob
 
     merged: dict[tuple, dict] = {}
     for row in getattr(user_row, key):
-        dumped = schema.model_validate(row).model_dump(mode="json")
+        dumped = stored_money_row(schema, row)
         merged[(dumped["person_sort_order"], dumped[type_field])] = dumped
 
     for item in items:

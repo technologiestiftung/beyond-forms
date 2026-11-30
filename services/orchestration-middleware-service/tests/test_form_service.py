@@ -910,30 +910,6 @@ def _money_rows(person_id=None):
     ]
 
 
-def test_money_context_adds_every_pension_kind_into_the_pension_line():
-    """The form has one "Renten/Pensionen" line, while each pension keeps its own row."""
-    ctx = money_context(
-        [
-            IncomeEntries(
-                income_type="Old-Age Pension",
-                monthly_amount=decimal.Decimal("400.00"),
-                awarding_office="DRV Bund",
-            ),
-            IncomeEntries(
-                income_type="Survivor Pension",
-                monthly_amount=decimal.Decimal("200.00"),
-                awarding_office="DRV Berlin-Brandenburg",
-            ),
-            IncomeEntries(income_type="Reduced Earning Capacity Pension", monthly_amount=decimal.Decimal("0")),
-        ],
-        None,
-    )
-
-    assert ctx["income"]["Pension"] == decimal.Decimal("600.00")
-    assert ctx["income"]["Old-Age Pension"] == decimal.Decimal("400.00")
-    assert ctx["income_office"]["Pension"] == "DRV Bund, DRV Berlin-Brandenburg"
-
-
 def test_money_context_keys_grids_by_their_form_row():
     """Pages 4 to 8 of the Grundsicherung are grids of ~24 income and ~21 expense lines
     asked once per person. Keying by the enum the form row is named after is what lets a
@@ -959,6 +935,30 @@ def test_money_context_income_list_is_ordered_and_german():
 
     assert [row["income_type"] for row in rows] == ["Child Benefit", "Pension"]
     assert [row["income_type_de"] for row in rows] == ["Kindergeld", "Rente/Pension"]
+
+
+def test_money_context_adds_every_pension_kind_into_the_pension_line():
+    """The form has one "Renten/Pensionen" line, while each pension keeps its own row."""
+    ctx = money_context(
+        [
+            IncomeEntries(
+                income_type="Survivor Pension",
+                monthly_amount=decimal.Decimal("200.00"),
+                awarding_office="DRV Berlin-Brandenburg",
+            ),
+            IncomeEntries(
+                income_type="Old-Age Pension",
+                monthly_amount=decimal.Decimal("400.00"),
+                awarding_office="DRV Bund",
+            ),
+            IncomeEntries(income_type="Reduced Earning Capacity Pension", monthly_amount=decimal.Decimal("0")),
+        ],
+        None,
+    )
+
+    assert ctx["income"]["Pension"] == decimal.Decimal("600.00")
+    assert ctx["income"]["Old-Age Pension"] == decimal.Decimal("400.00")
+    assert ctx["income_office"]["Pension"] == "DRV Bund, DRV Berlin-Brandenburg"
 
 
 def test_money_context_separates_the_applicant_from_each_person():
