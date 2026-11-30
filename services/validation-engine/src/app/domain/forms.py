@@ -103,7 +103,7 @@ class Citizenship(FormSection):
 
     @field_validator("nationality")
     @classmethod
-    def nationality_unless_german(cls, value: Any, info: ValidationInfo) -> Any:
+    def nationality_required_unless_german(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("is_german_citizen") is False:
             raise PydanticCustomError("missing", "Field required")
         return value
@@ -117,7 +117,7 @@ class PreviousBenefits(FormSection):
 
     @field_validator("previous_benefits_end_date", "previous_benefits_authority", "previous_benefits_ref_no")
     @classmethod
-    def details_once_received(cls, value: Any, info: ValidationInfo) -> Any:
+    def details_required_once_received(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("has_received_previous_benefits"):
             raise PydanticCustomError("missing", "Field required")
         return value
@@ -130,7 +130,7 @@ class Displacement(FormSection):
 
     @field_validator("displaced_issued_on", "displaced_issued_by")
     @classmethod
-    def certificate_once_displaced(cls, value: Any, info: ValidationInfo) -> Any:
+    def certificate_required_once_displaced(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("displaced_status") not in (None, DisplacedStatusType.NONE):
             raise PydanticCustomError("missing", "Field required")
         return value
@@ -159,7 +159,7 @@ class MaritalStatusSince(FormSection):
 
     @field_validator("married_since")
     @classmethod
-    def married_since_once_married(cls, value: Any, info: ValidationInfo) -> Any:
+    def marriage_date_required_once_married(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("marital_status") in {
             MaritalStatusType.MARRIED,
             MaritalStatusType.REGISTERED_CIVIL_PARTNERSHIP,
@@ -169,7 +169,7 @@ class MaritalStatusSince(FormSection):
 
     @field_validator("marital_status_since")
     @classmethod
-    def since_when_otherwise(cls, value: Any, info: ValidationInfo) -> Any:
+    def marital_status_change_date_required_once_changed(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("marital_status") in {
             MaritalStatusType.COHABITING,
             MaritalStatusType.PERMANENTLY_SEPARATED,
@@ -194,14 +194,14 @@ class Disability(FormSection):
 
     @field_validator("disability_valid_until", "merkzeichen")
     @classmethod
-    def id_details_once_held(cls, value: Any, info: ValidationInfo) -> Any:
+    def disability_id_details_required_once_held(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("has_disability_id"):
             raise PydanticCustomError("missing", "Field required")
         return value
 
     @field_validator("disability_application_pending")
     @classmethod
-    def application_without_id(cls, value: Any, info: ValidationInfo) -> Any:
+    def disability_application_required_without_id(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("has_disability_id") is False:
             raise PydanticCustomError("missing", "Field required")
         return value
@@ -216,7 +216,7 @@ class Insurance(FormSection):
 
     @field_validator("pension_insurance_provider", "pension_insurance_no")
     @classmethod
-    def pension_details_once_insured(cls, value: Any, info: ValidationInfo) -> Any:
+    def pension_details_required_once_insured(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("social_security_type") == SocialSecurityTypeType.PENSION_INSURANCE:
             raise PydanticCustomError("missing", "Field required")
         return value
@@ -228,7 +228,7 @@ class Care(FormSection):
 
     @field_validator("care_level")
     @classmethod
-    def level_once_dependent(cls, value: Any, info: ValidationInfo) -> Any:
+    def care_level_required_once_dependent(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("is_care_dependent"):
             raise PydanticCustomError("missing", "Field required")
         return value
@@ -248,14 +248,14 @@ class EarningCapacity(FormSection):
 
     @field_validator("reduced_work_capacity_is_permanent")
     @classmethod
-    def permanence_once_reduced(cls, value: Any, info: ValidationInfo) -> Any:
+    def permanence_required_once_reduced(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("has_permanent_reduction_in_earning_capacity"):
             raise PydanticCustomError("missing", "Field required")
         return value
 
     @field_validator("reduced_work_capacity_start_date", "reduced_work_capacity_end_date")
     @classmethod
-    def period_unless_permanent(cls, value: Any, info: ValidationInfo) -> Any:
+    def reduction_period_required_unless_permanent(cls, value: Any, info: ValidationInfo) -> Any:
         if (
             value is None
             and info.data.get("has_permanent_reduction_in_earning_capacity")
@@ -266,14 +266,14 @@ class EarningCapacity(FormSection):
 
     @field_validator("can_work_at_least_3h_daily", "is_student_or_trainee", "has_applied_for_sgb2_benefits")
     @classmethod
-    def rest_of_ii_unless_assessed(cls, value: Any, info: ValidationInfo) -> Any:
+    def work_questions_required_unless_assessed(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("has_permanent_reduction_in_earning_capacity") is False:
             raise PydanticCustomError("missing", "Field required")
         return value
 
     @field_validator("reduced_work_capacity_reason")
     @classmethod
-    def reason_under_3h(cls, value: Any, info: ValidationInfo) -> Any:
+    def reduction_reason_required_under_3h(cls, value: Any, info: ValidationInfo) -> Any:
         if (
             value is None
             and info.data.get("has_permanent_reduction_in_earning_capacity") is False
@@ -284,7 +284,7 @@ class EarningCapacity(FormSection):
 
     @field_validator("education_or_study_subject")
     @classmethod
-    def subject_once_studying(cls, value: Any, info: ValidationInfo) -> Any:
+    def subject_required_once_studying(cls, value: Any, info: ValidationInfo) -> Any:
         if (
             value is None
             and info.data.get("has_permanent_reduction_in_earning_capacity") is False
@@ -301,7 +301,7 @@ class ApplicantInpatientFacility(FormSection):
 
     @field_validator("inpatient_facility_move_in_date", "inpatient_facility_assigned_until")
     @classmethod
-    def dates_once_accommodated(cls, value: Any, info: ValidationInfo) -> Any:
+    def facility_dates_required_once_accommodated(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("has_inpatient_facility_accommodation"):
             raise PydanticCustomError("missing", "Field required")
         return value
@@ -314,7 +314,7 @@ class PartnerInpatientFacility(FormSection):
 
     @field_validator("inpatient_facility_assigned_from", "inpatient_facility_assigned_until")
     @classmethod
-    def dates_once_accommodated(cls, value: Any, info: ValidationInfo) -> Any:
+    def facility_dates_required_once_accommodated(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("has_inpatient_facility_accommodation"):
             raise PydanticCustomError("missing", "Field required")
         return value
@@ -327,7 +327,7 @@ class Employment(FormSection):
 
     @field_validator("work_scope_and_type", "employer_name")
     @classmethod
-    def job_once_employed(cls, value: Any, info: ValidationInfo) -> Any:
+    def job_required_once_employed(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("is_currently_employed"):
             raise PydanticCustomError("missing", "Field required")
         return value
@@ -401,14 +401,14 @@ class Accommodation(FormSection):
         "persons_in_household_count",
     )
     @classmethod
-    def tenancy_once_rented(cls, value: Any, info: ValidationInfo) -> Any:
+    def tenancy_required_once_rented(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("accomodation_type") == AccomodationType.RENTAL_APARTMENT:
             raise PydanticCustomError("missing", "Field required")
         return value
 
     @field_validator("main_tenant_name", "main_tenant_relationship")
     @classmethod
-    def main_tenant_once_subtenant(cls, value: Any, info: ValidationInfo) -> Any:
+    def main_tenant_required_once_subtenant(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("tenancy_status") == TenancyStatusType.SUBTENANT:
             raise PydanticCustomError("missing", "Field required")
         return value
@@ -420,7 +420,7 @@ class RentArrears(FormSection):
 
     @field_validator("rent_arrears_period")
     @classmethod
-    def period_once_owed(cls, value: Any, info: ValidationInfo) -> Any:
+    def arrears_period_required_once_owed(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and (info.data.get("rent_arrears_amount") or 0) > 0:
             raise PydanticCustomError("missing", "Field required")
         return value
@@ -436,21 +436,21 @@ class Subletting(FormSection):
 
     @field_validator("sublet_room_count", "sublet_rent_income")
     @classmethod
-    def details_once_sublet(cls, value: Any, info: ValidationInfo) -> Any:
+    def sublet_details_required_once_sublet(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("sublet_status") == SubletStatusType.SUBLET:
             raise PydanticCustomError("missing", "Field required")
         return value
 
     @field_validator("sublet_unrentable_reason")
     @classmethod
-    def reason_unless_sublettable(cls, value: Any, info: ValidationInfo) -> Any:
+    def unrentable_reason_required_unless_sublettable(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("sublet_status") == SubletStatusType.CANNOT_BE_SUBLET:
             raise PydanticCustomError("missing", "Field required")
         return value
 
     @field_validator("furnished_sublet_rent_income")
     @classmethod
-    def income_once_furnished_sublet(cls, value: Any, info: ValidationInfo) -> Any:
+    def furnished_income_required_once_sublet(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and (info.data.get("furnished_sublet_room_count") or 0) > 0:
             raise PydanticCustomError("missing", "Field required")
         return value
@@ -462,7 +462,7 @@ class InpatientLastResidence(FormSection):
 
     @field_validator("inpatient_facility_last_residence")
     @classmethod
-    def last_residence_once_accommodated(cls, value: Any, info: ValidationInfo) -> Any:
+    def last_residence_required_once_accommodated(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("has_inpatient_facility_accommodation"):
             raise PydanticCustomError("missing", "Field required")
         return value
@@ -510,7 +510,7 @@ class PersonIncome(FormSection):
 
     @field_validator("income")
     @classmethod
-    def income_unless_none(cls, income: dict, info: ValidationInfo) -> dict:
+    def income_required_unless_none(cls, income: dict, info: ValidationInfo) -> dict:
         if info.data.get("has_no_income") is False and all(amount is None for amount in income.values()):
             raise PydanticCustomError("missing", "Field required")
         return income
@@ -620,7 +620,7 @@ class OtherInformation(FormSection):
 
     @field_validator("other_information")
     @classmethod
-    def reason_without_social_security(cls, value: Any, info: ValidationInfo) -> Any:
+    def reason_required_without_social_security(cls, value: Any, info: ValidationInfo) -> Any:
         partner = info.data.get("partner")
         types = {info.data.get("social_security_type"), partner.social_security_type if partner else None}
         if value is None and SocialSecurityTypeType.NONE in types:
@@ -636,7 +636,7 @@ class Pregnancy(FormSection):
 
     @field_validator("expecting_mother_last_name", "expecting_mother_first_name", "expecting_mother_due_date")
     @classmethod
-    def mother_once_claimed(cls, value: Any, info: ValidationInfo) -> Any:
+    def mother_required_once_claimed(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("claims_pregnancy_additional_need"):
             raise PydanticCustomError("missing", "Field required")
         return value
@@ -648,7 +648,7 @@ class CostlyNutrition(FormSection):
 
     @field_validator("costly_nutrition_person_names")
     @classmethod
-    def persons_once_claimed(cls, value: Any, info: ValidationInfo) -> Any:
+    def persons_required_once_claimed(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("has_costly_medical_nutrition"):
             raise PydanticCustomError("missing", "Field required")
         return value
@@ -697,7 +697,7 @@ class FormerSpouse(FormSection):
         "has_waived_maintenance",
     )
     @classmethod
-    def once_separated_or_divorced(cls, value: Any, info: ValidationInfo) -> Any:
+    def former_spouse_required_once_separated(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("marital_status") in {
             MaritalStatusType.PERMANENTLY_SEPARATED,
             MaritalStatusType.DIVORCED,
@@ -707,56 +707,56 @@ class FormerSpouse(FormSection):
 
     @field_validator("divorce_date", "divorce_court", "divorce_case_number")
     @classmethod
-    def court_once_divorced(cls, value: Any, info: ValidationInfo) -> Any:
+    def divorce_details_required_once_divorced(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("marital_status") == MaritalStatusType.DIVORCED:
             raise PydanticCustomError("missing", "Field required")
         return value
 
     @field_validator("former_spouse_pension_insurer")
     @classmethod
-    def insurer_once_contributions_paid(cls, value: Any, info: ValidationInfo) -> Any:
+    def insurer_required_once_contributions_paid(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("former_spouse_paid_pension_contributions") is True:
             raise PydanticCustomError("missing", "Field required")
         return value
 
     @field_validator("former_spouse_no_pension_contributions_reason")
     @classmethod
-    def reason_without_contributions(cls, value: Any, info: ValidationInfo) -> Any:
+    def reason_required_without_contributions(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("former_spouse_paid_pension_contributions") is False:
             raise PydanticCustomError("missing", "Field required")
         return value
 
     @field_validator("divorce_before_1977_fault")
     @classmethod
-    def fault_before_1977(cls, value: Any, info: ValidationInfo) -> Any:
+    def fault_required_before_1977(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and (info.data.get("divorce_date") or datetime.date.max) < datetime.date(1977, 1, 1):
             raise PydanticCustomError("missing", "Field required")
         return value
 
     @field_validator("maintenance_order_court_and_case_number", "maintenance_order_amount")
     @classmethod
-    def order_once_ordered(cls, value: Any, info: ValidationInfo) -> Any:
+    def order_details_required_once_ordered(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("maintenance_ordered_by_court"):
             raise PydanticCustomError("missing", "Field required")
         return value
 
     @field_validator("private_maintenance_agreement_amount_or_kind")
     @classmethod
-    def agreement_details(cls, value: Any, info: ValidationInfo) -> Any:
+    def agreement_details_required_once_agreed(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("has_private_maintenance_agreement"):
             raise PydanticCustomError("missing", "Field required")
         return value
 
     @field_validator("maintenance_proceedings_kind")
     @classmethod
-    def proceedings_kind(cls, value: Any, info: ValidationInfo) -> Any:
+    def proceedings_kind_required_once_pending(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("has_maintenance_proceedings"):
             raise PydanticCustomError("missing", "Field required")
         return value
 
     @field_validator("maintenance_waiver_kind")
     @classmethod
-    def waiver_kind(cls, value: Any, info: ValidationInfo) -> Any:
+    def waiver_kind_required_once_waived(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("has_waived_maintenance"):
             raise PydanticCustomError("missing", "Field required")
         return value
@@ -795,14 +795,14 @@ class Parents(FormSection):
         "attends_school",
     )
     @classmethod
-    def once_parents_are_liable(cls, value: Any, info: ValidationInfo) -> Any:
+    def parents_required_once_liable(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("have_parents_substantial_joint_income"):
             raise PydanticCustomError("missing", "Field required")
         return value
 
     @field_validator("parental_maintenance_amount", "parental_maintenance_last_payment")
     @classmethod
-    def maintenance_once_received(cls, value: Any, info: ValidationInfo) -> Any:
+    def maintenance_details_required_once_received(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("receives_parental_maintenance"):
             raise PydanticCustomError("missing", "Field required")
         return value
@@ -814,14 +814,14 @@ class Parents(FormSection):
         "parental_maintenance_set_amount",
     )
     @classmethod
-    def title_once_set(cls, value: Any, info: ValidationInfo) -> Any:
+    def title_required_once_set(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("parental_maintenance_set"):
             raise PydanticCustomError("missing", "Field required")
         return value
 
     @field_validator("school_name", "school_address")
     @classmethod
-    def school_once_attended(cls, value: Any, info: ValidationInfo) -> Any:
+    def school_required_once_attended(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("attends_school"):
             raise PydanticCustomError("missing", "Field required")
         return value
@@ -872,14 +872,14 @@ class ResidencePermit(FormSection):
         "reasons_for_stay",
     )
     @classmethod
-    def once_not_german(cls, value: Any, info: ValidationInfo) -> Any:
+    def residence_papers_required_unless_german(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("is_german_citizen") is False:
             raise PydanticCustomError("missing", "Field required")
         return value
 
     @field_validator("residence_document_valid_until")
     @classmethod
-    def validity_unless_permanent(cls, value: Any, info: ValidationInfo) -> Any:
+    def validity_required_unless_permanent(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("residence_document_kind") not in (
             None,
             ResidenceDocumentKind.SETTLEMENT_PERMIT,
@@ -890,28 +890,28 @@ class ResidencePermit(FormSection):
 
     @field_validator("residence_document_lawsuit_filed_on")
     @classmethod
-    def lawsuit_unless_received(cls, value: Any, info: ValidationInfo) -> Any:
+    def lawsuit_required_unless_received(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("residence_document_kind") == ResidenceDocumentKind.NOT_RECEIVED:
             raise PydanticCustomError("missing", "Field required")
         return value
 
     @field_validator("declaration_of_commitment_sponsor", "declaration_of_commitment_period")
     @classmethod
-    def sponsor_once_committed(cls, value: Any, info: ValidationInfo) -> Any:
+    def sponsor_required_once_committed(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("has_declaration_of_commitment"):
             raise PydanticCustomError("missing", "Field required")
         return value
 
     @field_validator("employment_permission_valid_until", "employment_permission_issued_by")
     @classmethod
-    def limits_once_limited(cls, value: Any, info: ValidationInfo) -> Any:
+    def permission_limits_required_once_limited(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("employment_permission") == EmploymentPermissionType.PERMITTED_LIMITED:
             raise PydanticCustomError("missing", "Field required")
         return value
 
     @field_validator("asylum_applied_on", "asylum_office")
     @classmethod
-    def asylum_once_applied(cls, value: Any, info: ValidationInfo) -> Any:
+    def asylum_details_required_once_applied(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("asylum_status") not in (None, AsylumStatusType.NOT_APPLIED):
             raise PydanticCustomError("missing", "Field required")
         return value
@@ -963,7 +963,7 @@ class RealEstate(FormSection):
         "is_subsidized_housing",
     )
     @classmethod
-    def once_owned(cls, value: Any, info: ValidationInfo) -> Any:
+    def property_details_required_once_owned(cls, value: Any, info: ValidationInfo) -> Any:
         partner = info.data.get("partner")
         amounts = (
             info.data.get("assets", {}).get(AssetType.REAL_ESTATE),
@@ -976,7 +976,7 @@ class RealEstate(FormSection):
 
     @field_validator("mortgage_amount", "mortgage_interest_rate")
     @classmethod
-    def terms_once_mortgaged(cls, value: Any, info: ValidationInfo) -> Any:
+    def mortgage_terms_required_once_mortgaged(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("mortgage_creditor") is not None:
             raise PydanticCustomError("missing", "Field required")
         return value
@@ -1032,14 +1032,14 @@ class RentDebts(FormSection):
         "has_utility_arrears",
     )
     @classmethod
-    def once_rent_is_owed(cls, value: Any, info: ValidationInfo) -> Any:
+    def rent_debt_questions_required_once_owed(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and (info.data.get("rent_arrears_amount") or 0) > 0:
             raise PydanticCustomError("missing", "Field required")
         return value
 
     @field_validator("rent_debt_landlord_action_date")
     @classmethod
-    def date_once_acted(cls, value: Any, info: ValidationInfo) -> Any:
+    def action_date_required_once_acted(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("rent_debt_landlord_action") not in (
             None,
             RentDebtLandlordAction.NONE,
@@ -1050,42 +1050,42 @@ class RentDebts(FormSection):
 
     @field_validator("rent_debt_assumption_application_date", "rent_debt_assumption_status")
     @classmethod
-    def assumption_once_applied(cls, value: Any, info: ValidationInfo) -> Any:
+    def assumption_details_required_once_applied(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("rent_debt_assumption_applied_at_employment_agency"):
             raise PydanticCustomError("missing", "Field required")
         return value
 
     @field_validator("other_termination_reasons")
     @classmethod
-    def other_reasons(cls, value: Any, info: ValidationInfo) -> Any:
+    def other_reasons_required_once_stated(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("has_other_termination_reasons"):
             raise PydanticCustomError("missing", "Field required")
         return value
 
     @field_validator("previous_rent_debts_when", "previous_rent_debts_amount", "previous_rent_debts_covered_by")
     @classmethod
-    def previous_debts(cls, value: Any, info: ValidationInfo) -> Any:
+    def previous_debts_required_once_had(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("had_rent_debts_before"):
             raise PydanticCustomError("missing", "Field required")
         return value
 
     @field_validator("lost_home_when", "lost_home_where")
     @classmethod
-    def lost_home(cls, value: Any, info: ValidationInfo) -> Any:
+    def lost_home_details_required_once_lost(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("lost_home_over_rent_debts"):
             raise PydanticCustomError("missing", "Field required")
         return value
 
     @field_validator("landlord_not_willing_reasons")
     @classmethod
-    def landlord_reasons(cls, value: Any, info: ValidationInfo) -> Any:
+    def landlord_reasons_required_unless_willing(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("landlord_willing_to_continue") is False:
             raise PydanticCustomError("missing", "Field required")
         return value
 
     @field_validator("utility_arrears_kind")
     @classmethod
-    def utility_kind(cls, value: Any, info: ValidationInfo) -> Any:
+    def utility_kind_required_once_in_arrears(cls, value: Any, info: ValidationInfo) -> Any:
         if value is None and info.data.get("has_utility_arrears"):
             raise PydanticCustomError("missing", "Field required")
         return value
