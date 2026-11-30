@@ -71,6 +71,7 @@ services:
       - PYTHONUNBUFFERED=1
     volumes:
       - ./services/validation-engine:/app/services/validation-engine
+      - ./libs/db-schema:/app/libs/db-schema
       - ./libs/document-schemas:/app/libs/document-schemas
     command:
       [
@@ -139,6 +140,7 @@ services:
       - ./auth/certs/pub:/app/auth/certs/pub:ro
       - ./services/orchestration-middleware-service:/app/services/orchestration-middleware-service
       - ./libs/auth:/app/libs/auth
+      - ./libs/db-schema:/app/libs/db-schema
       - ./libs/document-schemas:/app/libs/document-schemas
       - ./forms:/app/forms:ro
       - ./schemas/rules:/app/schemas/rules:ro
@@ -201,6 +203,7 @@ services:
       - ./auth/certs/pub:/app/auth/certs/pub:ro
       - ./services/orchestration-middleware-service:/app/services/orchestration-middleware-service
       - ./libs/auth:/app/libs/auth
+      - ./libs/db-schema:/app/libs/db-schema
       - ./libs/document-schemas:/app/libs/document-schemas
     command: ["python", "src/worker.py"]
 

@@ -28,6 +28,7 @@ RUN useradd -u 10001 -m app
 COPY --from=test /app/services/orchestration-middleware-service/pyproject.toml /dev/null
 COPY --from=builder --chown=app:app /app/services/orchestration-middleware-service /app/services/orchestration-middleware-service
 COPY --from=builder --chown=app:app /app/libs/auth /app/libs/auth
+COPY --from=builder --chown=app:app /app/libs/db-schema /app/libs/db-schema
 COPY --from=builder --chown=app:app /app/libs/document-schemas /app/libs/document-schemas
 COPY --from=builder --chown=app:app /app/forms /app/forms
 # Steps, transitions and columns the chat cards and the wizard evaluation read.

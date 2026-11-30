@@ -2,6 +2,7 @@
 members = [
     "forms/scripts/llm-eval",
     "libs/auth",
+    "libs/db-schema",
     "libs/document-schemas",
     "services/auth-service",
     "services/document-intelligence-service",

@@ -23,6 +23,7 @@ RUN useradd -u 10001 -m app
 
 COPY --from=test /app/services/validation-engine/pyproject.toml /dev/null
 COPY --from=builder --chown=app:app /app/services/validation-engine /app/services/validation-engine
+COPY --from=builder --chown=app:app /app/libs/db-schema /app/libs/db-schema
 COPY --from=builder --chown=app:app /app/libs/document-schemas /app/libs/document-schemas
 COPY --from=builder --chown=app:app /app/schemas/rules /app/schemas/rules
 COPY --from=builder --chown=app:app /opt/venv /opt/venv

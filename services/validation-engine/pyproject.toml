@@ -6,6 +6,7 @@ authors = [{ name = "Janina J. Renk", email = "jrenk@google.com" }]
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "beyondforms-db-schema",
     "beyondforms-document-schemas",
     "uvicorn~=0.54.0",
     "python-dotenv~=1.2",
@@ -23,6 +24,7 @@ url = "https://pypi.org/simple"
 default = true
 
 [tool.uv.sources]
+beyondforms-db-schema = { workspace = true }
 beyondforms-document-schemas = { workspace = true }
 
 [build-system]
