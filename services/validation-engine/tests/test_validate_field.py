@@ -77,6 +77,13 @@ def test_validate_fields_rejects_invalid_legal_gender() -> None:
     assert "legal_gender" in response_data["validation_errors"]
 
 
+def test_validate_fields_checks_columns_only_associated_persons_have() -> None:
+    response = client.post("/validate-fields", json={"fields": {"monthly_pension_income": -5}})
+
+    assert response.status_code == 422
+    assert "monthly_pension_income" in response.json()["validation_errors"]
+
+
 def test_validate_fields_rejects_unrecognised_legal_gender() -> None:
     response = client.post(
         "/validate-fields",
@@ -125,7 +132,7 @@ def test_validate_fields_with_document_type_accepts_valid_residence_permit_gende
     assert response.status_code == 200
     body = response.json()
     assert body["validated_fields"]["gender"] == "M"
-    assert body["profile_sync"]["legal_gender"] == "MALE"
+    assert body["profile_sync"]["legal_gender"] == "Male"
 
 
 def test_validate_fields_with_document_type_unknown_document_type():
@@ -178,7 +185,17 @@ def test_validate_fields_with_document_type_syncs_same_named_profile_fields_with
     )
     assert response.status_code == 200
     body = response.json()
-    assert body["profile_sync"]["marital_status"] == "married"
+    assert body["profile_sync"]["marital_status"] == "Married"
+
+
+def test_validate_fields_with_document_type_syncs_a_german_marital_status_as_the_database_spells_it():
+    response = client.post(
+        "/validate-fields",
+        json={"document_type": "registration_certificate", "fields": {"marital_status": "verheiratet"}},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["profile_sync"]["marital_status"] == "Married"
 
 
 def test_validate_fields_with_document_type_syncs_bank_statement_income_fields():

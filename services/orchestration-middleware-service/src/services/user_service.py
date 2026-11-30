@@ -66,8 +66,7 @@ class ValidationEngineUnavailable(Exception):
 
 def check_profile_values(columns: Mapping[str, Any], people: Sequence[Mapping[str, Any]] = ()) -> None:
     """Every write checks its values with the validation engine before anything is stored: the user's
-    columns, and each person's, which share their names. Raises ProfileValuesRejected or
-    ValidationEngineUnavailable."""
+    columns, and each person's. Raises ProfileValuesRejected or ValidationEngineUnavailable."""
     errors = _rejected_values(columns)
     for index, person in enumerate(people):
         errors |= {f"associated_persons.{index}.{name}": items for name, items in _rejected_values(person).items()}
