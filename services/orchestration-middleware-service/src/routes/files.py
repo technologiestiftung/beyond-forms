@@ -629,8 +629,6 @@ def verify_document(
 ):
     ENDPOINT_VALIDATION_ENGINE = os.environ.get("ENDPOINT_VALIDATION_ENGINE", "http://validation-engine:8080")
 
-    DB_GENDER_FORMAT_MAPPING = {"MALE": "Male", "FEMALE": "Female", "NON_BINARY": "Diverse"}
-
     DB_HEALTH_INSURANCE_STATUS_MAPPING = {
         "compulsory_insurance": "Compulsory Insurance",
         "voluntary_insurance": "Voluntary Insurance",
@@ -719,8 +717,6 @@ def verify_document(
             continue
         if not hasattr(user, db_field):
             continue
-        if db_field == "legal_gender" and value:
-            value = DB_GENDER_FORMAT_MAPPING.get(value, value)
         if db_field == "health_insurance_status" and value:
             value = DB_HEALTH_INSURANCE_STATUS_MAPPING.get(value, value)
         if db_field == "iban" and isinstance(value, str):

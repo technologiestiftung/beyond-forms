@@ -17,6 +17,9 @@ from src.models import (
 PARTNER_TYPES = frozenset(
     {AssociationType.SPOUSE, AssociationType.REGISTERED_PARTNER, AssociationType.COHABITING_PARTNER}
 )
+PARTNERED = frozenset(
+    {MaritalStatusType.MARRIED, MaritalStatusType.REGISTERED_CIVIL_PARTNERSHIP, MaritalStatusType.COHABITING}
+)
 
 INCOME_TYPE_DE = {
     IncomeType.EMPLOYMENT: "Nichtselbstständige Tätigkeit",
@@ -301,6 +304,12 @@ def money_entries(user: Any) -> List[Any]:
 
 
 def profile_tree(user: Any) -> Dict[str, Any]:
-    """The user with their relations as a JSON tree, for the validation engine's form specs.
+    """The user with their relations as a JSON tree, hydrated for the validation engine's forms: the
+    applicant's money grids, and `partner` with theirs while the applicant has one, `{}` until entered.
     Amounts stay numbers: `jsonable_encoder` turns a Decimal into a float."""
-    return jsonable_encoder(UsersPublicWithRelations.model_validate(user).model_dump())
+    entries = money_entries(user)
+    partner = None
+    if user.marital_status in PARTNERED:
+        partner = person_context(user.associated_persons, entries)["partner"] or {}
+    tree = UsersPublicWithRelations.model_validate(user).model_dump()
+    return jsonable_encoder({**tree, **money_context(entries, None), "partner": partner})
