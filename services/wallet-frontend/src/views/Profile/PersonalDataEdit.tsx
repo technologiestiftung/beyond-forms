@@ -132,7 +132,6 @@ export const PersonalDataEdit: React.FC = () => {
 					values.incomeEntries ?? [],
 					profileData?.financial?.incomeEntries,
 				),
-				validate_entire_form: false,
 			});
 			if (result?.success) {
 				navigate(AppRoutes.Profile, { replace: true });

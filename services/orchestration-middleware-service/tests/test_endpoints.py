@@ -356,8 +356,8 @@ def test_update_profile_validate_entire_form(mock_post, mock_db):
     mock_user = DbUser(id=uuid.uuid4(), phone_number="1234567890")
     mock_db.query.return_value.filter.return_value.first.return_value = mock_user
 
-    payload = {"first_name": "Sandor", "last_name": "Miller", "validate_entire_form": True}
-    response = client.post("/profile", json=payload)
+    payload = {"first_name": "Sandor", "last_name": "Miller"}
+    response = client.post("/profile?validate_entire_form=true", json=payload)
 
     assert response.status_code == 200
     assert response.json()["validation_status"] == "valid"

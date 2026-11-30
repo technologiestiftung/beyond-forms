@@ -81,12 +81,10 @@ def _coerce_to_column(column, value: Any) -> Any:
     """
     Coerces a JSON value to what the `users` column expects.
 
-    Driven by the ORM column type rather than by a Pydantic schema, because
-    `UserProfileValidationSchema` and `UserInformationUpdateSchema` between them omit
-    columns the personas need (`district`, `pension_insurance_no`,
-    `has_received_previous_benefits`, …) and would silently drop them. The fixture tests
-    additionally run every profile through `UserInformationUpdateSchema` to catch enum
-    typos at review time, where a loud failure is what you want.
+    Driven by the ORM column type rather than by `UsersUpdate`, because that leaves out
+    columns the personas need (`district`, the login `phone_number`) and would silently drop
+    them. The fixture tests additionally run every profile through `UsersUpdate` to catch
+    enum typos at review time, where a loud failure is what you want.
     """
     if value is None:
         return None

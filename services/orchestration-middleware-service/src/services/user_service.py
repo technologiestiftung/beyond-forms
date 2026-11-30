@@ -8,26 +8,24 @@ from sqlalchemy.orm import Session, object_session
 
 from src.models import (
     AssetEntries,
+    AssetEntriesCreate,
     AssociatedPersons,
+    AssociatedPersonsCreate,
     BenefitClaimEntries,
+    BenefitClaimEntriesCreate,
     ExpenseEntries,
+    ExpenseEntriesCreate,
     IncomeEntries,
+    IncomeEntriesCreate,
     Users as DbUser,
     UserApplications,
     UserDocuments,
     DocumentStatusType,
     UploadedFiles,
+    UsersUpdateWithRelations,
 )
 from pydantic import BaseModel, ValidationError
 
-from src.schemas import (
-    AssetEntrySchema,
-    AssociatedPersonSchema,
-    BenefitClaimEntrySchema,
-    ExpenseEntrySchema,
-    IncomeEntrySchema,
-    UserProfileValidationSchema,
-)
 from src.db import get_db
 from src.services.berlin_districts import sync_berlin_district
 
@@ -127,19 +125,19 @@ def _money_grid_writer(model: type, schema: type[BaseModel], attr: str, type_fie
 
 
 RELATION_WRITERS = {
-    "associated_persons": _collection_writer(AssociatedPersons, AssociatedPersonSchema, "associated_persons"),
-    "income_entries": _money_grid_writer(IncomeEntries, IncomeEntrySchema, "income_entries", "income_type"),
-    "expense_entries": _money_grid_writer(ExpenseEntries, ExpenseEntrySchema, "expense_entries", "expense_type"),
-    "asset_entries": _money_grid_writer(AssetEntries, AssetEntrySchema, "asset_entries", "asset_type"),
-    "benefit_claim_entries": _money_grid_writer(BenefitClaimEntries, BenefitClaimEntrySchema, "benefit_claim_entries"),
+    "associated_persons": _collection_writer(AssociatedPersons, AssociatedPersonsCreate, "associated_persons"),
+    "income_entries": _money_grid_writer(IncomeEntries, IncomeEntriesCreate, "income_entries", "income_type"),
+    "expense_entries": _money_grid_writer(ExpenseEntries, ExpenseEntriesCreate, "expense_entries", "expense_type"),
+    "asset_entries": _money_grid_writer(AssetEntries, AssetEntriesCreate, "asset_entries", "asset_type"),
+    "benefit_claim_entries": _money_grid_writer(BenefitClaimEntries, BenefitClaimEntriesCreate, "benefit_claim_entries"),
 }
 RELATION_KEYS = frozenset(RELATION_WRITERS)
 RELATION_WRITE_ORDER = tuple(RELATION_WRITERS)
 
 _MERGEABLE_MONEY_GRIDS: dict[str, tuple[type[BaseModel], str]] = {
-    "income_entries": (IncomeEntrySchema, "income_type"),
-    "expense_entries": (ExpenseEntrySchema, "expense_type"),
-    "asset_entries": (AssetEntrySchema, "asset_type"),
+    "income_entries": (IncomeEntriesCreate, "income_type"),
+    "expense_entries": (ExpenseEntriesCreate, "expense_type"),
+    "asset_entries": (AssetEntriesCreate, "asset_type"),
 }
 
 
@@ -156,7 +154,8 @@ def _reconcile_money_grid_items(user_row: DbUser, key: str, items: object) -> ob
 
     for item in items:
         try:
-            validated = schema.model_validate(item)
+            # SQLModel's model_validate copies an instance with every field marked as set, which exclude_unset relies on
+            validated = item if isinstance(item, schema) else schema.model_validate(item)
         except ValidationError:
             return items
         dumped = validated.model_dump(mode="json")
@@ -191,11 +190,11 @@ def apply_profile_key(user_row: DbUser, key: str, value: object) -> bool:
 DISTRICT_SYNC_FIELDS = frozenset({"street", "house_number", "zip_code", "city"})
 
 
-def write_profile_payload(db: Session, user_row: DbUser, payload: UserProfileValidationSchema) -> None:
+def write_profile_payload(db: Session, user_row: DbUser, payload: UsersUpdateWithRelations) -> None:
     """Writes the fields a validated profile payload sets, the same way for POST /profile and
     for chat cards. Raises ProfileWriteError on bad input; the caller commits."""
     address_changed = False
-    for key, value in ordered_profile_items(payload.model_dump(exclude_unset=True, exclude={"validate_entire_form"})):
+    for key, value in ordered_profile_items(payload.model_dump(exclude_unset=True)):
         if key in RELATION_KEYS:
             # Already validated by the request schema, so hand over the model
             # instances rather than round-tripping the dumped dicts.

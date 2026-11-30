@@ -31,8 +31,8 @@ from src.models import (
     IncomeEntries,
     MaritalStatusType,
     Users,
+    UsersUpdateWithRelations,
 )
-from src.schemas import UserInformationUpdateSchema, UserProfileValidationSchema
 
 
 @pytest.fixture
@@ -874,22 +874,15 @@ def test_validator_builds_its_context_from_this_service():
     assert set(expected) <= set(context), f"validator is missing derived keys: {sorted(set(expected) - set(context))}"
 
 
-@pytest.mark.parametrize(
-    "schema, ignored",
-    [
-        (UserInformationUpdateSchema, set()),
-        (UserProfileValidationSchema, {"validate_entire_form"}),
-    ],
-)
-def test_write_schemas_only_accept_writable_user_fields(schema, ignored):
-    """Both schemas feed a `setattr` loop over a `users` row. A field that is neither a
-    column nor a relationship is accepted, assigned to a plain Python attribute, and
-    discarded at commit — the caller gets a 200 and their answer is gone."""
+def test_the_profile_write_only_accepts_writable_user_fields():
+    """It feeds a `setattr` loop over a `users` row. A field that is neither a column nor a
+    relationship is accepted, assigned to a plain Python attribute, and discarded at commit —
+    the caller gets a 200 and their answer is gone."""
     writable = {column.name for column in Users.__table__.columns} | {
         relationship.key for relationship in Users.__mapper__.relationships
     }
-    offered = set(schema.model_fields) - ignored
-    assert not offered - writable, f"{schema.__name__} accepts non-persistable fields: {sorted(offered - writable)}"
+    offered = set(UsersUpdateWithRelations.model_fields)
+    assert not offered - writable, f"accepts non-persistable fields: {sorted(offered - writable)}"
 
 
 def _money_rows(person_id=None):

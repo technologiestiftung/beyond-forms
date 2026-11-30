@@ -12,8 +12,7 @@ from typing import Any, Optional
 import sqlalchemy as sa
 from pydantic import ValidationError
 
-from src.models import Users
-from src.schemas import UserProfileValidationSchema
+from src.models import Users, UsersUpdateWithRelations
 
 MAX_TEXT_LENGTH = 255
 
@@ -158,7 +157,7 @@ def _matches_kind(card_input: CardInput, value: Any) -> bool:
     return isinstance(value, str) and 0 < len(value) <= card_input.max_length
 
 
-def validate_card_answer(step: dict, values: Any) -> tuple[Optional[UserProfileValidationSchema], list[str]]:
+def validate_card_answer(step: dict, values: Any) -> tuple[Optional[UsersUpdateWithRelations], list[str]]:
     """Checks a submitted card against its step and the profile schema; income lines become
     `income_entries` rows."""
     if not isinstance(values, dict):
@@ -181,6 +180,6 @@ def validate_card_answer(step: dict, values: Any) -> tuple[Optional[UserProfileV
             {"income_type": i.income_type, "monthly_amount": values.get(i.key) or 0} for i in income
         ]
     try:
-        return UserProfileValidationSchema.model_validate(payload), []
+        return UsersUpdateWithRelations.model_validate(payload), []
     except ValidationError as error:
         return None, [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors()]

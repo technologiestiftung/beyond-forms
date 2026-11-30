@@ -16,7 +16,7 @@ from litellm import acompletion
 import logging
 
 from src.db import get_db
-from src.models import Users as DbUser, ChatMessageRoleType
+from src.models import AssociatedPersonsCreate, Users as DbUser, ChatMessageRoleType, UsersUpdateWithRelations
 from src.prompts import SYSTEM_PROMPT, generate_tool_usage_prompt
 from src.services.user_service import (
     ProfileWriteError,
@@ -29,7 +29,6 @@ from src.services.user_service import (
 from src.services.conversation_service import ConversationService, get_conversation_service
 from src.services.rag_service import search_knowledge_base
 from beyondforms.auth import User as AuthUser, get_current_user, require_authenticated_user
-from src.schemas import AssociatedPersonSchema, UserInformationUpdateSchema
 from src.tools import AVAILABLE_TOOLS, SHOW_CARD_TOOL_NAME
 from src.chat_cards import APPLICATION_DONE_PROMPT, build_card_view, card_prompt, validate_card_answer
 from src.services.wizard_rules import evaluate, evaluation_payload, rules_steps
@@ -38,7 +37,7 @@ from ag_ui.encoder import EventEncoder
 from ag_ui.core.types import RunAgentInput
 
 
-_USER_FIELD_NAMES: frozenset[str] = frozenset(UserInformationUpdateSchema.model_fields)
+_USER_FIELD_NAMES: frozenset[str] = frozenset(UsersUpdateWithRelations.model_fields)
 
 
 def _unwrap_annotation(annotation):
@@ -60,7 +59,7 @@ def _allowed_enum_values(annotation) -> str:
 
 _ENUM_ALLOWED_VALUES: dict[str, str] = {
     name: allowed
-    for name, field_info in UserInformationUpdateSchema.model_fields.items()
+    for name, field_info in UsersUpdateWithRelations.model_fields.items()
     if (allowed := _allowed_enum_values(field_info.annotation))
 }
 
@@ -126,7 +125,7 @@ def _update_user_data_sync(updates: dict, current_user: AuthUser, db: Session, u
         if col_name in _USER_FIELD_NAMES:
             if isinstance(value, str) and col_name in _ENUM_ALLOWED_VALUES:
                 try:
-                    annotation = _unwrap_annotation(UserInformationUpdateSchema.model_fields[col_name].annotation)
+                    annotation = _unwrap_annotation(UsersUpdateWithRelations.model_fields[col_name].annotation)
                     converted = _convert_str_to_enum(annotation, value)
                     value = converted
                 except ValueError as e:
@@ -177,7 +176,7 @@ def _get_user_data_sync(current_user: AuthUser, db: Session, user_service: UserS
     user_row = db.get(DbUser, internal_user_id)
     if user_row is None:
         return {"error": "User not found in the database."}
-    return UserInformationUpdateSchema.model_validate(user_row).model_dump(mode="json")
+    return UsersUpdateWithRelations.model_validate(user_row).model_dump(mode="json")
 
 
 async def get_user_data(current_user: AuthUser, db: Session, user_service: UserService) -> dict:
@@ -213,8 +212,8 @@ async def get_user_table_schema() -> str:
     without them a caller cannot know that `association_type` is mandatory, and every
     write it attempts is rejected.
     """
-    schema = "Table 'users':\n" + "\n".join(_field_lines(UserInformationUpdateSchema))
-    person_fields = "\n".join(_field_lines(AssociatedPersonSchema))
+    schema = "Table 'users':\n" + "\n".join(_field_lines(UsersUpdateWithRelations))
+    person_fields = "\n".join(_field_lines(AssociatedPersonsCreate))
     return f"{schema}\n\nEach entry of 'associated_persons' is an object with these fields:\n{person_fields}"
 
 

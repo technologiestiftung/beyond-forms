@@ -5,6 +5,7 @@ from enum import StrEnum
 import uuid
 
 from sqlalchemy import BigInteger, CHAR, CheckConstraint, Enum, FetchedValue, Index, NUMERIC, Text, UniqueConstraint, text
+from pydantic import field_validator
 from sqlalchemy.dialects.postgresql import DOMAIN, JSONB
 from sqlmodel import Field, Relationship, SQLModel
 
@@ -308,7 +309,6 @@ class UsersBase(SQLModel):
     disability_valid_until: datetime.date | None = None
     merkzeichen: DisabilityMerkzeichenType | None = Field(default=None, sa_type=pg_enum(DisabilityMerkzeichenType, 'disability_merkzeichen_type'))
     disability_application_pending: bool | None = None
-    phone_number: str | None = Field(default=None, max_length=32)
     nationality: str | None = Field(default=None, max_length=255)
     second_nationality: str | None = Field(default=None, max_length=255)
     street: str | None = Field(default=None, max_length=255)
@@ -320,10 +320,9 @@ class UsersBase(SQLModel):
     residence_status: str | None = Field(default=None, max_length=255)
     identification_numbers: str | None = Field(default=None, max_length=255)
     tax_id: str | None = Field(default=None, max_length=255)
-    district: str | None = Field(default=None, max_length=255)
-    monthly_income: decimal.Decimal | None = Field(default=None, max_digits=10, decimal_places=2)
+    monthly_income: decimal.Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
     has_assets: bool | None = None
-    assets_description: str | None = Field(default=None, sa_type=Text)
+    assets_description: str | None = Field(default=None, max_length=1000, sa_type=Text)
     has_costly_medical_nutrition: bool | None = None
     has_applied_for_benefits_awaiting_decision: bool | None = None
     benefits_awaiting_decision_type: str | None = Field(default=None, max_length=255)
@@ -332,9 +331,9 @@ class UsersBase(SQLModel):
     benefits_awaiting_decision_reference: str | None = Field(default=None, max_length=255)
     are_one_time_payments_expected: bool | None = None
     one_time_payments_expected_type: str | None = Field(default=None, max_length=255)
-    one_time_payments_expected_amount: decimal.Decimal | None = Field(default=None, max_digits=10, decimal_places=2)
+    one_time_payments_expected_amount: decimal.Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
     one_time_payments_expected_date: datetime.date | None = None
-    bic: str | None = Field(default=None, max_length=11)
+    bic: str | None = Field(default=None, max_length=11, schema_extra={"pattern": r"^[a-zA-Z]{6}[a-zA-Z0-9]{2}([a-zA-Z0-9]{3})?$"})
     sublet_room_count: int | None = None
     sublet_rent_income: decimal.Decimal | None = Field(default=None, max_digits=10, decimal_places=2)
     rent_paid_until: datetime.date | None = None
@@ -384,7 +383,7 @@ class UsersBase(SQLModel):
     resident_in_district_since: datetime.date | None = None
     previous_address: str | None = Field(default=None, max_length=255)
     rent_arrears_period: str | None = Field(default=None, max_length=255)
-    rent_arrears_amount: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    rent_arrears_amount: decimal.Decimal | None = Field(default=None, ge=0, sa_type=MONEY_NONNEG)
     tenancy_terminated_on: datetime.date | None = None
     sublet_unrentable_reason: str | None = Field(default=None, max_length=255)
     inpatient_facility_assigned_until: datetime.date | None = None
@@ -394,10 +393,9 @@ class UsersBase(SQLModel):
     employer_name: str | None = Field(default=None, max_length=255)
     education_or_study_subject: str | None = Field(default=None, max_length=255)
     employment_office_customer_number: str | None = Field(default=None, max_length=255)
-    commute_distance_km: decimal.Decimal | None = Field(default=None, max_digits=10, decimal_places=2)
+    commute_distance_km: decimal.Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
     has_child_with_substantial_income: bool | None = None
     have_parents_substantial_joint_income: bool | None = None
-    monthly_expenses_total: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
     landlord_address: str | None = Field(default=None, max_length=255)
     main_tenant_name: str | None = Field(default=None, max_length=255)
     vehicle_make: str | None = Field(default=None, max_length=255)
@@ -410,12 +408,21 @@ class UsersBase(SQLModel):
     cared_for_relatives_last_5_years: bool | None = None
 
 
+    @field_validator("iban", "bic", mode="before")
+    @classmethod
+    def _without_spaces_upper_case(cls, value: str | None) -> str | None:
+        return "".join(value.split()).upper() if isinstance(value, str) else value
+
+
 class UsersCreate(UsersBase):
     pass
 
 
 class UsersPublic(UsersBase):
     id: uuid.UUID
+    phone_number: str | None = Field(default=None, max_length=32)
+    district: str | None = Field(default=None, max_length=255)
+    monthly_expenses_total: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
 
 
 class UsersUpdate(UsersBase):
@@ -436,6 +443,9 @@ class Users(UsersBase, table=True):
     authentik_id: str | None = Field(default=None, max_length=255)
     fcm_token: str | None = Field(default=None, max_length=512)
     demo_seed_fixture_hash: str | None = Field(default=None, max_length=64)
+    phone_number: str | None = Field(default=None, max_length=32)
+    district: str | None = Field(default=None, max_length=255)
+    monthly_expenses_total: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
     
     conversations: list['Conversations'] = Relationship(back_populates='fk_user', passive_deletes='all')
     user_applications: list['UserApplications'] = Relationship(back_populates='fk_user', passive_deletes='all')
@@ -459,12 +469,12 @@ class AssociatedPersonsBase(SQLModel):
     place_of_birth: str | None = Field(default=None, max_length=255)
     legal_gender: GenderType | None = Field(default=None, sa_type=pg_enum(GenderType, 'gender_type'))
     marital_status: MaritalStatusType | None = Field(default=None, sa_type=pg_enum(MaritalStatusType, 'marital_status_type'))
-    nationality: str | None = Field(default=None, sa_type=ISO_COUNTRY)
-    second_nationality: str | None = Field(default=None, sa_type=ISO_COUNTRY)
+    nationality: str | None = Field(default=None, schema_extra={"pattern": r"^[A-Z]{2}$"}, sa_type=ISO_COUNTRY)
+    second_nationality: str | None = Field(default=None, schema_extra={"pattern": r"^[A-Z]{2}$"}, sa_type=ISO_COUNTRY)
     relationship_to_applicant: str | None = Field(default=None, max_length=255)
     employment_status: str | None = Field(default=None, max_length=255)
-    monthly_income: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
-    monthly_pension_income: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    monthly_income: decimal.Decimal | None = Field(default=None, ge=0, sa_type=MONEY_NONNEG)
+    monthly_pension_income: decimal.Decimal | None = Field(default=None, ge=0, sa_type=MONEY_NONNEG)
     has_own_income: bool | None = None
     is_alimony_obligated: bool | None = None
     is_german_citizen: bool | None = None
@@ -506,16 +516,29 @@ class AssociatedPersonsBase(SQLModel):
     is_student_or_trainee: bool | None = None
     education_or_study_subject: str | None = Field(default=None, max_length=255)
     employment_office_customer_number: str | None = Field(default=None, max_length=255)
-    commute_distance_km: decimal.Decimal | None = Field(default=None, max_digits=10, decimal_places=2)
+    commute_distance_km: decimal.Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
     has_applied_for_sgb2_benefits: bool | None = None
     has_applied_for_asylum_benefits: bool | None = None
     has_child_with_substantial_income: bool | None = None
     have_parents_substantial_joint_income: bool | None = None
-    monthly_expenses_total: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+
+
+    @field_validator("date_of_birth")
+    @classmethod
+    def _date_of_birth_is_plausible(cls, value: datetime.date | None) -> datetime.date | None:
+        """Mirrors the `associated_persons_dob_plausible` CHECK, so a typo'd year is a 422, not a 500."""
+        if value is not None and not (datetime.date(1900, 1, 1) <= value <= datetime.date.today()):
+            raise ValueError("must be between 1900-01-01 and today")
+        return value
+
+
+class AssociatedPersonsCreate(AssociatedPersonsBase):
+    pass
 
 
 class AssociatedPersonsPublic(AssociatedPersonsBase):
     id: uuid.UUID
+    monthly_expenses_total: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
 
 
 class AssociatedPersonsUpdate(AssociatedPersonsBase):
@@ -536,6 +559,7 @@ class AssociatedPersons(AssociatedPersonsBase, table=True):
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True, sa_column_kwargs={'server_default': text('gen_random_uuid()')})
     user_id: uuid.UUID = Field(foreign_key='users.id', ondelete='CASCADE')
+    monthly_expenses_total: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
     
     created_at: datetime.datetime | None = Field(default=None, nullable=False, sa_column_kwargs={'server_default': text('now()')})
     updated_at: datetime.datetime | None = Field(default=None, nullable=False, sa_column_kwargs={'server_default': text('now()'), 'server_onupdate': FetchedValue()})
@@ -583,9 +607,21 @@ class UserApplications(SQLModel, table=True):
     user_documents: list['UserDocuments'] = Relationship(back_populates='fk_application', passive_deletes='all')
 
 
+class PersonRowCreate(SQLModel):
+    """A money row on write names its person by `sort_order`, None for the applicant: a person written
+    in the same request has no id yet."""
+
+    person_sort_order: int | None = None
+
+
 class UserTutorialStatesBase(SQLModel):
     status: TutorialStatusType = Field(default=TutorialStatusType.IN_PROGRESS, sa_type=pg_enum(TutorialStatusType, 'tutorial_status_type'), sa_column_kwargs={'server_default': text("'in_progress'::tutorial_status_type")})
     current_step: str | None = Field(default=None, max_length=255)
+
+
+class UserTutorialStatesCreate(UserTutorialStatesBase):
+    tutorial_id: uuid.UUID
+    status: TutorialStatusType
 
 
 class UserTutorialStatesPublic(UserTutorialStatesBase):
@@ -609,6 +645,12 @@ class UserTutorialStates(UserTutorialStatesBase, table=True):
 
 class AssetEntriesBase(SQLModel):
     asset_type: AssetType = Field(sa_type=pg_enum(AssetType, 'asset_type'))
+    amount: decimal.Decimal | None = Field(default=None, ge=0, sa_type=MONEY_NONNEG)
+    description: str | None = Field(default=None, sa_type=Text)
+
+
+class AssetEntriesCreate(AssetEntriesBase, PersonRowCreate):
+    pass
 
 
 class AssetEntriesPublic(AssetEntriesBase):
@@ -644,8 +686,12 @@ class BenefitClaimEntriesBase(SQLModel):
     sort_order: int = Field(default=0, sa_column_kwargs={'server_default': text('0')})
     benefit_type: str | None = Field(default=None, max_length=255)
     event_date: datetime.date | None = None
-    amount: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    amount: decimal.Decimal | None = Field(default=None, ge=0, sa_type=MONEY_NONNEG)
     office_reference: str | None = Field(default=None, max_length=255)
+
+
+class BenefitClaimEntriesCreate(BenefitClaimEntriesBase, PersonRowCreate):
+    pass
 
 
 class BenefitClaimEntriesPublic(BenefitClaimEntriesBase):
@@ -705,8 +751,12 @@ class ConversationMessages(ConversationMessagesBase, table=True):
 
 class ExpenseEntriesBase(SQLModel):
     expense_type: ExpenseType = Field(sa_type=pg_enum(ExpenseType, 'expense_type'))
-    monthly_amount: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    monthly_amount: decimal.Decimal | None = Field(default=None, ge=0, sa_type=MONEY_NONNEG)
     note: str | None = Field(default=None, max_length=255)
+
+
+class ExpenseEntriesCreate(ExpenseEntriesBase, PersonRowCreate):
+    pass
 
 
 class ExpenseEntriesPublic(ExpenseEntriesBase):
@@ -740,9 +790,13 @@ class ExpenseEntries(ExpenseEntriesBase, table=True):
 
 class IncomeEntriesBase(SQLModel):
     income_type: IncomeType = Field(sa_type=pg_enum(IncomeType, 'income_type'))
-    monthly_amount: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    monthly_amount: decimal.Decimal | None = Field(default=None, ge=0, sa_type=MONEY_NONNEG)
     awarding_office: str | None = Field(default=None, max_length=255)
     reference_no: str | None = Field(default=None, max_length=255)
+
+
+class IncomeEntriesCreate(IncomeEntriesBase, PersonRowCreate):
+    pass
 
 
 class IncomeEntriesPublic(IncomeEntriesBase):
@@ -803,3 +857,13 @@ class UserDocuments(UserDocumentsBase, table=True):
     fk_application: 'UserApplications' = Relationship(back_populates='user_documents')
     fk_file: Optional['UploadedFiles'] = Relationship(back_populates='user_documents')
     fk_user: 'Users' = Relationship(back_populates='user_documents')
+
+
+class UsersUpdateWithRelations(UsersUpdate):
+    """A profile write: the columns it sets, and each relation it sends replacing the stored list."""
+
+    associated_persons: list[AssociatedPersonsCreate] | None = None
+    income_entries: list[IncomeEntriesCreate] | None = None
+    expense_entries: list[ExpenseEntriesCreate] | None = None
+    asset_entries: list[AssetEntriesCreate] | None = None
+    benefit_claim_entries: list[BenefitClaimEntriesCreate] | None = None

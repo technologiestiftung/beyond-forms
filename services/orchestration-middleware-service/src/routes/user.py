@@ -4,13 +4,19 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 
 from beyondforms.auth import User as AuthUser, require_authenticated_user
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Query
 from fastapi.responses import JSONResponse
 import requests
 from sqlalchemy.orm import Session
 from src.db import get_db
-from src.models import Users as DbUser, UploadedFiles, UserDocuments
-from src.schemas import AssociatedPersonSchema, IncomeEntrySchema, UserProfileValidationSchema
+from src.models import (
+    AssociatedPersonsCreate,
+    IncomeEntriesCreate,
+    Users as DbUser,
+    UploadedFiles,
+    UserDocuments,
+    UsersUpdateWithRelations,
+)
 from src.services.user_service import (
     ProfileWriteError,
     UserService,
@@ -69,10 +75,10 @@ def get_profile(
 
     user_data = {c.name: getattr(db_user, c.name) for c in db_user.__table__.columns}
     user_data["associated_persons"] = [
-        AssociatedPersonSchema.model_validate(person).model_dump(mode="json") for person in db_user.associated_persons
+        AssociatedPersonsCreate.model_validate(person).model_dump(mode="json") for person in db_user.associated_persons
     ]
     user_data["income_entries"] = [
-        IncomeEntrySchema.model_validate(row).model_dump(mode="json") for row in db_user.income_entries
+        IncomeEntriesCreate.model_validate(row).model_dump(mode="json") for row in db_user.income_entries
     ]
 
     return user_data
@@ -86,7 +92,8 @@ def validate_user_data(current_user: AuthUser = Depends(require_authenticated_us
 
 @router.post("/profile")
 def update_user_profile(
-    payload: UserProfileValidationSchema,
+    payload: UsersUpdateWithRelations,
+    validate_entire_form: bool | None = Query(None),
     current_user: AuthUser = Depends(require_authenticated_user),
     db: Session = Depends(get_db),
 ):
@@ -114,8 +121,8 @@ def update_user_profile(
 
     validate_url = f"{ENDPOINT_VALIDATION_ENGINE}/validate-form"
     params = {}
-    if payload.validate_entire_form is not None:
-        params["validate_entire_form"] = payload.validate_entire_form
+    if validate_entire_form is not None:
+        params["validate_entire_form"] = validate_entire_form
 
     headers = {}
     token = get_google_id_token(ENDPOINT_VALIDATION_ENGINE)
@@ -154,7 +161,7 @@ def update_user_profile(
         # Handle validation errors
         if response.status_code == 422:
             response_data = response.json()
-            if payload.validate_entire_form:
+            if validate_entire_form:
                 return JSONResponse(
                     status_code=422, content={**response_data, "wizard_evaluation": wizard_data or None}
                 )
