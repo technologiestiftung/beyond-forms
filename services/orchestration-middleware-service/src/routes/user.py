@@ -24,7 +24,7 @@ from src.services.user_service import (
     write_profile_payload,
 )
 from src.utils import get_google_id_token
-from src.mappers import map_flat_to_validation_engine_payload
+from src.services.form_context import ENGINE_FORM_TYPES, profile_tree
 from src.services.wizard_rules import evaluate, evaluation_payload
 from src.tasks.cleanup import run_background_gcs_cleanup
 from src.gcs import get_gcs_client
@@ -116,8 +116,10 @@ def update_user_profile(
     )
     db.commit()
 
-    # Construct payload for Validation Engine from updated DB user
-    validation_engine_payload = map_flat_to_validation_engine_payload(db_user)
+    validation_engine_payload = {
+        "form_type": ENGINE_FORM_TYPES["antrag_grundsicherung_im_alter"],
+        "form_content": profile_tree(db_user),
+    }
 
     validate_url = f"{ENDPOINT_VALIDATION_ENGINE}/validate-form"
     params = {}
@@ -187,6 +189,8 @@ def update_user_profile(
             "form_content": response_data.get("form_content"),
             "total_required_fields": response_data.get("total_required_fields"),
             "is_submittable": response_data.get("is_submittable", False),
+            "missing_fields": response_data.get("missing_fields", []),
+            "unmapped_fields": response_data.get("unmapped_fields", []),
         }
         return JSONResponse(status_code=200, content=combined_response)
 

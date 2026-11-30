@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from src.db import get_db
 from src.models import Users as DbUser, UserApplications as DbApplication, UserDocuments, DocumentStatusType
+from src.services.form_context import ENGINE_FORM_TYPES, profile_tree
 from src.services.user_service import UserService, get_user_service
 from src.utils import get_google_id_token
 
@@ -119,10 +120,12 @@ async def get_application_status(
     if not application:
         raise HTTPException(status_code=404, detail="Application not found")
 
-    validation_engine_payload = {
-        "form_type": application.form_type,
-        "form_content": application.form_data or {},
-    }
+    engine_form_type = ENGINE_FORM_TYPES.get(application.form_type)
+    validation_engine_payload = (
+        {"form_type": engine_form_type, "form_content": profile_tree(db_user)}
+        if engine_form_type
+        else {"form_type": application.form_type, "form_content": application.form_data or {}}
+    )
 
     url = f"{ENDPOINT_VALIDATION_ENGINE}/validate-form"
     params = {"validate_entire_form": True}

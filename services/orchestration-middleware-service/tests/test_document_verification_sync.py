@@ -13,13 +13,8 @@ from src.models import (
     Users as DbUser,
     UserDocuments as DbDocument,
     DocumentStatusType,
-    GenderType,
-    HealthInsuranceStatusType,
-    IncomeEntries,
-    IncomeType,
 )
 from unittest.mock import patch
-from src.mappers import map_flat_to_validation_engine_payload
 from tests.http_mocks import validate_fields_error_response, validate_fields_success_response
 
 client = TestClient(app)
@@ -230,134 +225,6 @@ def test_verify_document_safety_gates(mock_post, mock_db):
 # ==================================================
 # UNIT TESTS: mappers.py Validation Engine Casing Mapping
 # ==================================================
-
-
-def test_map_flat_to_validation_engine_payload_case_and_enum_alignment():
-    """
-    Verifies that the flat database representation (which uses Mixed Case or different words)
-    is translated correctly to what validation-engine expects to prevent 422 validation crashes.
-    """
-    db_user = MagicMock(spec=DbUser)
-    db_user.first_name = "Helmut"
-    db_user.last_name = "Klar"
-    db_user.date_of_birth = datetime.date(1959, 5, 1)
-    db_user.legal_gender = GenderType.MALE  # value = "Male"
-    db_user.nationality = "DEUTSCH"
-    db_user.place_of_birth = "Au"  # 2-letter city: "Au" (Germany) -> country_of_birth must NOT map to "AU" (Australia)
-    db_user.accomodation_type = None
-    db_user.tenancy_status = None
-    db_user.rent_total = decimal.Decimal("430.00")
-    db_user.heating_costs = decimal.Decimal("85.50")
-    db_user.living_area = decimal.Decimal("45.5")
-    db_user.number_of_rooms = 2
-    db_user.income_entries = [IncomeEntries(income_type=IncomeType.PENSION)]
-    db_user.monthly_income = decimal.Decimal("650.00")
-    db_user.health_insurance_status = HealthInsuranceStatusType.COMPULSORY_INSURANCE  # value = "Compulsory Insurance"
-    db_user.health_insurance_provider = "AOK Berlin"
-    db_user.pension_insurance_provider = "Deutsche Rentenversicherung"
-    db_user.pension_insurance_no = "1234567890"
-    db_user.has_received_previous_benefits = True
-    db_user.previous_benefits_authority = "Sozialamt Tempelhof-Schöneberg"
-    db_user.has_costly_medical_nutrition = False
-
-    # New Category 4 fields
-    db_user.bic = "AOKBDEBB"
-    db_user.has_applied_for_benefits_awaiting_decision = True
-    db_user.benefits_awaiting_decision_type = "Grundsicherung"
-    db_user.benefits_awaiting_decision_application_date = datetime.date(2026, 6, 1)
-    db_user.benefits_awaiting_decision_office = "Sozialamt Tempelhof-Schöneberg"
-    db_user.benefits_awaiting_decision_reference = "Ref-123"
-    db_user.are_one_time_payments_expected = True
-    db_user.one_time_payments_expected_type = "Bonus"
-    db_user.one_time_payments_expected_amount = decimal.Decimal("1000.00")
-    db_user.one_time_payments_expected_date = datetime.date(2026, 7, 1)
-
-    payload = map_flat_to_validation_engine_payload(db_user)
-
-    content = payload["form_content"]
-    identity = content["applicant_identity"]
-    insurance = content["applicant_insurance"]
-    accommodation = content["accommodation"]
-    finances = content["applicant_finances"]
-    applicant_information = content["applicant_information"]
-    income_information = content["income_information"]
-
-    # 1. Assert Gender Casing mapping
-    assert identity["gender"] == "MALE"  # "Male" (DB) -> "MALE" (Validation Engine)
-
-    # 2. Assert Country Code mapping & country of birth derived from nationality.
-    assert identity["nationality"] == "DEUTSCH"
-    assert identity["country_of_birth"] == "DEUTSCH"
-
-    # 3. Assert Health Insurance Status Casing mapping
-    assert insurance["health_insurance_status"] == "compulsory_insurance"
-
-    # 4. Assert Social Security Status formatting
-    assert insurance["social_security_status"] == "none"
-
-    # 5. Assert finances values
-    assert finances["pension_income"] == 650.00
-    assert finances["non_self_employed_income"] == 0.0
-
-    # 6. Assert accommodation values
-    assert accommodation["total_monthly_rent"] == 430.00
-    assert accommodation["heating_cost_advance"] == 85.50
-    assert accommodation["living_area_square_meters"] == 45
-
-    # 7. Assert bank details mapping (including BIC)
-    bank_details = applicant_information["applicant_bank_details"]
-    assert bank_details["bic"] == "AOKBDEBB"
-
-    # 8. Assert benefits awaiting decision details mapping
-    awaiting_details = income_information["benefits_awaiting_decision_details_applicant"]
-    assert awaiting_details["has_applied_for_benefits_awaiting_decision"] is True
-    assert awaiting_details["benefits_awaiting_decision_type"] == "Grundsicherung"
-    assert awaiting_details["benefits_awaiting_decision_application_date"] == "2026-06-01"
-    assert awaiting_details["benefits_awaiting_decision_office"] == "Sozialamt Tempelhof-Schöneberg"
-    assert awaiting_details["benefits_awaiting_decision_reference"] == "Ref-123"
-
-    # 9. Assert expected one-time payments details mapping
-    expected_payments = income_information["one-time_payments_expected_details_applicant"]
-    assert expected_payments["are_one-time_payments_expected"] is True
-    assert expected_payments["one-time_payments_expected_type"] == "Bonus"
-    assert expected_payments["one-time_payments_expected_amount"] == 1000.00
-    assert expected_payments["one-time_payments_expected_date"] == "2026-07-01"
-
-
-def test_map_flat_to_validation_engine_payload_null_monthly_income():
-    db_user = MagicMock(spec=DbUser)
-    db_user.first_name = "Helmut"
-    db_user.last_name = "Klar"
-    db_user.legal_gender = None
-    db_user.nationality = None
-    db_user.place_of_birth = None
-    db_user.accomodation_type = None
-    db_user.tenancy_status = None
-    db_user.rent_total = None
-    db_user.heating_costs = None
-    db_user.living_area = None
-    db_user.number_of_rooms = None
-    db_user.income_entries = [IncomeEntries(income_type=IncomeType.PENSION)]
-    db_user.monthly_income = None
-    db_user.health_insurance_status = None
-    db_user.health_insurance_provider = None
-    db_user.pension_insurance_provider = None
-    db_user.pension_insurance_no = None
-    db_user.has_received_previous_benefits = False
-    db_user.has_costly_medical_nutrition = False
-    db_user.bic = None
-    db_user.benefits_awaiting_decision_type = None
-    db_user.benefits_awaiting_decision_application_date = None
-    db_user.benefits_awaiting_decision_office = None
-    db_user.benefits_awaiting_decision_reference = None
-    db_user.are_one_time_payments_expected = None
-    db_user.one_time_payments_expected_type = None
-    db_user.one_time_payments_expected_amount = None
-    db_user.one_time_payments_expected_date = None
-    db_user.has_applied_for_asylum_benefits = None
-
-    payload = map_flat_to_validation_engine_payload(db_user)
-    assert payload["form_content"]["applicant_finances"]["pension_income"] == 0.0
 
 
 @patch("requests.post")
@@ -571,33 +438,3 @@ def test_verify_registration_rejects_unknown_gender_field(mock_post, mock_db):
     detail = response.json()["detail"]
     assert detail["message"] == "Validation failed"
     assert "gender" in detail["errors"]
-
-
-@pytest.mark.parametrize(
-    "amount, receives_pension",
-    [(decimal.Decimal("650.00"), True), (None, True), (decimal.Decimal("0"), False)],
-)
-def test_pension_row_with_amount_zero_means_no_pension(amount, receives_pension):
-    db_user = MagicMock(spec=DbUser)
-    db_user.income_entries = [IncomeEntries(income_type=IncomeType.PENSION, monthly_amount=amount)]
-    db_user.has_permanent_reduction_in_earning_capacity = False
-
-    applicant = map_flat_to_validation_engine_payload(db_user)["form_content"]["applicant_information"]
-
-    assert applicant["applicant_receives_old_age_pension"] is receives_pension
-
-
-def test_zero_pension_rows_do_not_take_monthly_income():
-    db_user = MagicMock(spec=DbUser)
-    db_user.income_entries = [
-        IncomeEntries(income_type=IncomeType.EMPLOYMENT, monthly_amount=decimal.Decimal("900.00")),
-        IncomeEntries(income_type=IncomeType.OLD_AGE_PENSION, monthly_amount=decimal.Decimal("0")),
-        IncomeEntries(income_type=IncomeType.SURVIVOR_PENSION, monthly_amount=decimal.Decimal("0")),
-    ]
-    db_user.monthly_income = decimal.Decimal("900.00")
-    db_user.has_permanent_reduction_in_earning_capacity = False
-
-    finances = map_flat_to_validation_engine_payload(db_user)["form_content"]["applicant_finances"]
-
-    assert finances["pension_income"] == 0
-    assert finances["non_self_employed_income"] == 900

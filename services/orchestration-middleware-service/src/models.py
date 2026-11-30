@@ -654,7 +654,9 @@ class AssetEntriesCreate(AssetEntriesBase, PersonRowCreate):
 
 
 class AssetEntriesPublic(AssetEntriesBase):
-    pass
+    id: uuid.UUID
+    user_id: uuid.UUID
+    person_id: uuid.UUID | None
 
 
 class AssetEntriesUpdate(AssetEntriesBase):
@@ -762,6 +764,7 @@ class ExpenseEntriesCreate(ExpenseEntriesBase, PersonRowCreate):
 class ExpenseEntriesPublic(ExpenseEntriesBase):
     id: uuid.UUID
     user_id: uuid.UUID
+    person_id: uuid.UUID | None
 
 
 class ExpenseEntriesUpdate(ExpenseEntriesBase):
@@ -857,6 +860,14 @@ class UserDocuments(UserDocumentsBase, table=True):
     fk_application: 'UserApplications' = Relationship(back_populates='user_documents')
     fk_file: Optional['UploadedFiles'] = Relationship(back_populates='user_documents')
     fk_user: 'Users' = Relationship(back_populates='user_documents')
+
+
+class UsersPublicWithRelations(UsersPublic):
+    associated_persons: list[AssociatedPersonsPublic] = []
+    income_entries: list[IncomeEntriesPublic] = []
+    expense_entries: list[ExpenseEntriesPublic] = []
+    asset_entries: list[AssetEntriesPublic] = []
+    benefit_claim_entries: list[BenefitClaimEntriesPublic] = []
 
 
 class UsersUpdateWithRelations(UsersUpdate):

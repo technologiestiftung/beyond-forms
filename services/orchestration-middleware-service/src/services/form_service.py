@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from src.constants import SLOT_ID_TO_DIS_TYPE
 from src.db import get_db
 from src.models import DocumentStatusType, UserApplications, UserDocuments, Users
-from src.services.form_context import derived_context, row_to_dict
+from src.services.form_context import derived_context, money_entries, row_to_dict
 from src.services.berlin_districts import resolve_berlin_district
 from src.utils import get_google_id_token
 
@@ -396,13 +396,7 @@ class FormService:
             logger.warning("Database is currently not reachable")
 
         context = user_dict.copy()
-        money_entries = [
-            *user.income_entries,
-            *user.expense_entries,
-            *user.asset_entries,
-            *user.benefit_claim_entries,
-        ]
-        context.update(derived_context(user_dict, user.associated_persons, money_entries))
+        context.update(derived_context(user_dict, user.associated_persons, money_entries(user)))
         for k, v in form_data.items():
             if k in context:
                 logger.warning(f"Key collision for {k}. Skipping document value and keeping user profile value.")

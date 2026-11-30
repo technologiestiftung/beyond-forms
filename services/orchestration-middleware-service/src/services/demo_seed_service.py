@@ -33,7 +33,6 @@ from sqlalchemy import Date, DateTime, Enum, Numeric, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from src.mappers import map_flat_to_validation_engine_payload
 from src.models import (
     Conversations,
     DocumentStatusType,
@@ -44,6 +43,7 @@ from src.models import (
 )
 from src.services.berlin_districts import sync_berlin_district
 from src.services.demo_assets import resolve_asset
+from src.services.form_context import ENGINE_FORM_TYPES, profile_tree
 from src.services.user_service import (
     ProfileWriteError,
     UserService,
@@ -466,7 +466,10 @@ class DemoSeedService:
         outage is reported, not raised: it must not fail a seed.
         """
         try:
-            payload = map_flat_to_validation_engine_payload(db_user)
+            payload = {
+                "form_type": ENGINE_FORM_TYPES["antrag_grundsicherung_im_alter"],
+                "form_content": profile_tree(db_user),
+            }
             response = requests.post(
                 f"{ENDPOINT_VALIDATION_ENGINE}/validate-form",
                 json=payload,
@@ -476,7 +479,7 @@ class DemoSeedService:
             body = response.json() if response.content else {}
             return {
                 "checked": True,
-                "is_submittable": response.status_code == 200,
+                "is_submittable": response.status_code == 200 and body.get("is_submittable") is True,
                 "status_code": response.status_code,
                 "detail": body,
             }

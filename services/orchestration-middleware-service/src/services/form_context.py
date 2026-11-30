@@ -3,7 +3,16 @@ import re
 from typing import Any, Callable, Dict, Iterable, List
 
 from src.constants import PENSION_INCOME_KEYS
-from src.models import AssociatedPersons, AssociationType, BenefitClaimKind, IncomeType, MaritalStatusType
+from fastapi.encoders import jsonable_encoder
+
+from src.models import (
+    AssociatedPersons,
+    AssociationType,
+    BenefitClaimKind,
+    IncomeType,
+    MaritalStatusType,
+    UsersPublicWithRelations,
+)
 
 PARTNER_TYPES = frozenset(
     {AssociationType.SPOUSE, AssociationType.REGISTERED_PARTNER, AssociationType.COHABITING_PARTNER}
@@ -73,6 +82,10 @@ def _blz_from_iban(iban: Any) -> Any:
     if cleaned[:2] != "DE" or len(cleaned) != 22:
         return None
     return cleaned[4:12]
+
+
+_ZIP_CITY_RE = re.compile(r"^(\d{5})\s+(.+)$")
+_STREET_RE = re.compile(r"^(.+?)\s+(\d+\s*[a-zA-Z]?(?:\s*[-/]\s*\d+\s*[a-zA-Z]?)?)$")
 
 
 def previous_benefits_context(user_row: Dict[str, Any]) -> Dict[str, Any]:
@@ -294,3 +307,20 @@ def derived_context(
         **money_context(money_entries, None),
         **person_context(people, money_entries),
     }
+
+
+# orchestration form_type -> the validation engine's form spec checking it for completeness
+ENGINE_FORM_TYPES = {
+    "antrag_grundsicherung_im_alter": "basic_welfare_for_elderly_and_disabled",
+    "grundsicherung": "basic_welfare_for_elderly_and_disabled",
+}
+
+
+def money_entries(user: Any) -> List[Any]:
+    return [*user.income_entries, *user.expense_entries, *user.asset_entries, *user.benefit_claim_entries]
+
+
+def profile_tree(user: Any) -> Dict[str, Any]:
+    """The user with their relations as a JSON tree, for the validation engine's form specs.
+    Amounts stay numbers: `jsonable_encoder` turns a Decimal into a float."""
+    return jsonable_encoder(UsersPublicWithRelations.model_validate(user).model_dump())
