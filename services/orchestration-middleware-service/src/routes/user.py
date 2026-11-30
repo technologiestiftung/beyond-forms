@@ -29,7 +29,7 @@ from src.services.user_service import (
     check_profile_values,
 )
 from src.utils import get_google_id_token
-from src.services.form_context import ENGINE_FORM_TYPES, profile_tree
+from src.services.form_context import profile_tree
 from src.services.wizard_rules import evaluate, evaluation_payload
 from src.tasks.cleanup import run_background_gcs_cleanup
 from src.gcs import get_gcs_client
@@ -136,7 +136,7 @@ def update_user_profile(
     db.commit()
 
     validation_engine_payload = {
-        "form_type": ENGINE_FORM_TYPES["antrag_grundsicherung_im_alter"],
+        "form_type": "antrag_grundsicherung_im_alter",
         "form_content": profile_tree(db_user),
     }
 

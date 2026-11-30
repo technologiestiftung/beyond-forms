@@ -2,7 +2,7 @@ import re
 import decimal
 import datetime
 from typing import Any, Optional
-from app.domain.global_enums import Gender
+from beyondforms.db_schema.enums import GenderType, MaritalStatusType
 
 def clean_decimal_string(val: Any) -> Optional[decimal.Decimal]:
     if val is None or val == "":
@@ -57,13 +57,29 @@ def parse_german_bool(val: Any) -> Any:
     return val
 
 _GENDER_MAP = {
-    "M": Gender.MALE, "MALE": Gender.MALE,
-    "F": Gender.FEMALE, "FEMALE": Gender.FEMALE,
-    "D": Gender.NON_BINARY, "DIVERSE": Gender.NON_BINARY,
-    "NON_BINARY": Gender.NON_BINARY,
+    **{gender.value.upper(): gender for gender in GenderType},
+    "M": GenderType.MALE,
+    "F": GenderType.FEMALE,
+    "D": GenderType.DIVERSE,
+    "NON_BINARY": GenderType.DIVERSE,
 }
 
 def normalize_gender_string(val: Any) -> Any:
     if isinstance(val, str):
         return _GENDER_MAP.get(val.strip().upper(), val)
+    return val
+
+_MARITAL_STATUS_MAP = {
+    **{status.value.upper(): status for status in MaritalStatusType},
+    "LEDIG": MaritalStatusType.SINGLE,
+    "VERHEIRATET": MaritalStatusType.MARRIED,
+    "GESCHIEDEN": MaritalStatusType.DIVORCED,
+    "VERWITWET": MaritalStatusType.WIDOWED,
+    "DAUERND GETRENNT LEBEND": MaritalStatusType.PERMANENTLY_SEPARATED,
+    "EINGETRAGENE LEBENSPARTNERSCHAFT": MaritalStatusType.REGISTERED_CIVIL_PARTNERSHIP,
+}
+
+def normalize_marital_status(val: Any) -> Any:
+    if isinstance(val, str):
+        return _MARITAL_STATUS_MAP.get(val.strip().upper(), val)
     return val

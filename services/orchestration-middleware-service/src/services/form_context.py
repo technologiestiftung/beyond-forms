@@ -18,8 +18,6 @@ PARTNER_TYPES = frozenset(
     {AssociationType.SPOUSE, AssociationType.REGISTERED_PARTNER, AssociationType.COHABITING_PARTNER}
 )
 
-RETIREMENT_AGE = 67
-
 INCOME_TYPE_DE = {
     IncomeType.EMPLOYMENT: "Nichtselbstständige Tätigkeit",
     IncomeType.HEALTH_INSURANCE_BENEFITS: "Leistungen der Krankenkasse",
@@ -50,7 +48,6 @@ INCOME_TYPE_DE = {
     IncomeType.OTHER_INCOME: "Sonstige Einkünfte",
 }
 
-# German labels for enums that forms print as free text rather than a checkbox row.
 MARITAL_STATUS_DE = {
     MaritalStatusType.SINGLE: "ledig",
     MaritalStatusType.MARRIED: "verheiratet",
@@ -61,8 +58,6 @@ MARITAL_STATUS_DE = {
     MaritalStatusType.WIDOWED: "verwitwet",
 }
 
-# Only the codes the personas and forms have actually needed; anything else falls back to
-# the raw ISO code rather than a guessed adjective.
 NATIONALITY_DE = {
     "DE": "deutsch",
     "AT": "österreichisch",
@@ -274,14 +269,11 @@ def free_housing_right_context(holder: Any) -> Dict[str, Any]:
 
 
 def age_context(date_of_birth: Any) -> Dict[str, Any]:
-    """Exposes what the dropped `users_age_view` derived, which no mapping could reach
-    before: Grundsicherung eligibility turns on `has_reached_retirement_age`. That keeps the
-    view's simplified 67 — the real SGB VI staircase is a rules question, not a schema one."""
     if not isinstance(date_of_birth, datetime.date):
         return {"age": None, "is_adult": None, "has_reached_retirement_age": None}
     today = datetime.date.today()
     age = today.year - date_of_birth.year - ((today.month, today.day) < (date_of_birth.month, date_of_birth.day))
-    return {"age": age, "is_adult": age >= 18, "has_reached_retirement_age": age >= RETIREMENT_AGE}
+    return {"age": age, "is_adult": age >= 18, "has_reached_retirement_age": age >= 67}
 
 
 def derived_context(
@@ -289,13 +281,6 @@ def derived_context(
     people: List[AssociatedPersons],
     money_entries: Iterable[Any] = (),
 ) -> Dict[str, Any]:
-    """Every context key that is not a `users` column. The single source of that list —
-    `validate_mappings.py` and the mapping generator both call this with stand-in values
-    to learn what a mapping may reference.
-
-    `money_entries` is the flat list of income/expense/asset/benefit-claim rows for this
-    user, applicant and associated persons together; it is split per person here rather
-    than queried per person."""
     money_entries = list(money_entries)
     return {
         "today": datetime.date.today(),
@@ -309,11 +294,6 @@ def derived_context(
     }
 
 
-# orchestration form_type -> the validation engine's form spec checking it for completeness
-ENGINE_FORM_TYPES = {
-    "antrag_grundsicherung_im_alter": "basic_welfare_for_elderly_and_disabled",
-    "grundsicherung": "basic_welfare_for_elderly_and_disabled",
-}
 
 
 def money_entries(user: Any) -> List[Any]:

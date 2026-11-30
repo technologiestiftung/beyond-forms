@@ -43,7 +43,7 @@ from src.models import (
 )
 from src.services.berlin_districts import sync_berlin_district
 from src.services.demo_assets import resolve_asset
-from src.services.form_context import ENGINE_FORM_TYPES, profile_tree
+from src.services.form_context import profile_tree
 from src.services.user_service import (
     ProfileWriteError,
     UserService,
@@ -467,7 +467,7 @@ class DemoSeedService:
         """
         try:
             payload = {
-                "form_type": ENGINE_FORM_TYPES["antrag_grundsicherung_im_alter"],
+                "form_type": "antrag_grundsicherung_im_alter",
                 "form_content": profile_tree(db_user),
             }
             response = requests.post(

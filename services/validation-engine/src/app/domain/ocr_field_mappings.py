@@ -20,7 +20,6 @@ ALLOWED_PROFILE_FIELDS = {
     "number_of_rooms",
     "monthly_income",
     "identification_numbers",
-    "social_security_no",
     "pension_insurance_no",
     "iban",
     "bank_name",
