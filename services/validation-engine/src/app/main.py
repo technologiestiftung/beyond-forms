@@ -3,6 +3,7 @@ import uvicorn
 from fastapi import FastAPI, Body, Query, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError, TypeAdapter, BaseModel
+from pydantic_core import ErrorDetails
 from typing import Any, Optional
 
 
@@ -11,13 +12,13 @@ from app.domain.registry import form_registry, field_registry
 from app.validation.verified_fields import validate_document_verified_fields, validate_profile_fields
 from app.domain.decision_tree import DecisionTreeEvaluator
 from app.validation.error_formatting import format_validation_errors
-from app.validation.missing_fields import find_missing_fields
 
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="Validation-Engine")
 
 logger.info(f"Registry initialized with {len(domain.field_registry._registry)} fields.")
+
 
 class FormRequestBody(BaseModel):
     form_type: str
@@ -27,7 +28,6 @@ class FormRequestBody(BaseModel):
 class FieldTypeRequest(BaseModel):
     field_type: str
     field_value: Any
-
 
 
 # --- Global Exception Handlers ---
@@ -65,29 +65,19 @@ async def get_field_type_definition(field_name: str):
     return {"field-definition": TypeAdapter(field_type).json_schema()}
 
 
-def count_required_fields(model_class: type[BaseModel]) -> int:
-    """Recursively count all required leaf fields in a Pydantic model."""
-    count = 0
-    for field_info in model_class.model_fields.values():
-        field_type = field_info.annotation
-        is_required = field_info.is_required()
-
-        target_model = None
-        if getattr(field_type, "__origin__", None) is not None:
-            args = getattr(field_type, "__args__", ())
-            for arg in args:
-                if isinstance(arg, type) and issubclass(arg, BaseModel):
-                    target_model = arg
-                    break
-        elif isinstance(field_type, type) and issubclass(field_type, BaseModel):
-            target_model = field_type
-
-        if target_model:
-            if is_required:
-                count += count_required_fields(target_model)
-        elif is_required:
-            count += 1
-    return count
+def _unanswered_as_missing(errors: list[ErrorDetails]) -> list[ErrorDetails]:
+    """A form gets every field, an unanswered one as None: an error on None is a missing answer. A section's
+    `require` names its missing fields in `ctx`, reported here one path each."""
+    reported = []
+    for error in errors:
+        fields = (error.get("ctx") or {}).get("fields") if error["type"] == "missing" else None
+        if fields:
+            reported += [{**error, "loc": (*error["loc"], field)} for field in fields]
+        elif error["input"] is None:
+            reported.append({**error, "type": "missing", "msg": "Field required"})
+        else:
+            reported.append(error)
+    return reported
 
 
 @app.post("/validate-form")
@@ -97,25 +87,21 @@ async def validate(
 ):
     form_class = form_registry.get_or_404(request.form_type)
 
-    total_required_fields = count_required_fields(form_class)
-
     try:
         validated_data = form_class.model_validate(request.form_content)
         return {
             "form_content": validated_data.model_dump(),
-            "total_required_fields": total_required_fields,
             "missing_field_count": 0,
             "missing_fields": [],
             "is_submittable": True,
         }
 
     except ValidationError as e:
-        all_errors = format_validation_errors(e.errors())
+        all_errors = format_validation_errors(_unanswered_as_missing(e.errors()))
         missing_fields = [error["field_path"] for error in all_errors if error["type"] == "missing"]
         validation_errors = [error for error in all_errors if error["type"] != "missing"]
 
         resp_metadata = {
-            "total_required_fields": total_required_fields,
             "missing_field_count": len(missing_fields),
             "missing_fields": missing_fields,
             "is_submittable": False,
@@ -138,8 +124,17 @@ async def validate(
 
 @app.post("/missing-fields")
 async def missing_fields(request: FormRequestBody = Body(...)):
-    form_class = form_registry.get_or_404(request.form_type)
-    fields = find_missing_fields(form_class, request.form_content)
+    return _missing_answers(form_registry.get_or_404(request.form_type), request.form_content)
+
+
+def _missing_answers(form_class: type[BaseModel], answers: dict) -> dict:
+    """The required fields without an answer yet."""
+    try:
+        form_class.model_validate(answers)
+        fields = []
+    except ValidationError as e:
+        errors = format_validation_errors(_unanswered_as_missing(e.errors()))
+        fields = [error["field_path"] for error in errors if error["type"] == "missing"]
     return {"missing_fields": fields, "missing_field_count": len(fields), "is_complete": not fields}
 
 

@@ -8,7 +8,7 @@ from app.domain.ocr_field_mappings import (
     ALLOWED_PROFILE_FIELDS,
     OCR_TO_PROFILE_FIELD_MAP,
 )
-from app.domain.profile import Profile
+from app.domain.profile import AssociatedPersonProfile, Profile
 from app.validation.address import parse_address
 from app.validation.error_formatting import format_validation_errors
 from beyondforms.document_schemas.document_registry import document_registry
@@ -23,14 +23,16 @@ class FieldValidationResult:
 
 
 def _validate_profile_field(profile_field: str, raw_value: Any) -> tuple[list[dict[str, Any]] | None, Any]:
-    """One value against its column's rule in `Profile`; a column without a rule passes as it is."""
+    """One value against its column's rule, the applicant's or a person's; a column without a rule passes as it is.
+    A column both have shares its rule, so the name alone picks it."""
     if raw_value is None or raw_value == "":
         return None, None
-    if profile_field not in Profile.model_fields:
+    model = next((model for model in (Profile, AssociatedPersonProfile) if profile_field in model.model_fields), None)
+    if model is None:
         return None, raw_value
 
     try:
-        return None, getattr(Profile.model_validate({profile_field: raw_value}), profile_field)
+        return None, getattr(model.model_validate({profile_field: raw_value}), profile_field)
     except ValidationError as error:
         return format_validation_errors(error.errors()), None
     except Exception as error:
