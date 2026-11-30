@@ -170,6 +170,10 @@ def test_update_profile_all_fields_success(mock_post, mock_db):
         "has_disability_id": True,
         "has_costly_medical_nutrition": False,
     }
+    # a real commit flushes the new rows, which gives them their user_id
+    mock_db.commit.side_effect = lambda: [
+        setattr(row, "user_id", mock_user.id) for row in (*mock_user.income_entries, *mock_user.asset_entries)
+    ]
     response = client.post("/profile", json=payload)
 
     assert response.status_code == 200

@@ -210,6 +210,77 @@ class TutorialStatusType(StrEnum):
     COMPLETED = 'completed'
 
 
+class AsylumStatusType(StrEnum):
+    NOT_APPLIED = 'Not Applied'
+    APPLIED = 'Applied'
+    FOLLOW_UP_APPLICATION = 'Follow-up Application'
+    SECOND_APPLICATION = 'Second Application'
+
+
+class EmploymentPermissionType(StrEnum):
+    NOT_PERMITTED = 'Not Permitted'
+    PERMITTED_UNLIMITED = 'Permitted Unlimited'
+    PERMITTED_LIMITED = 'Permitted Limited'
+
+
+class MainTenantRelationshipType(StrEnum):
+    RELATIVE = 'Relative'
+    SHARED_HOUSEHOLD = 'Shared Household'
+
+
+class MaintenanceProceedingsKind(StrEnum):
+    APPLICATION = 'Application'
+    INTERIM_ORDER_APPLICATION = 'Interim Order Application'
+
+
+class MaintenanceTitleKind(StrEnum):
+    JUDGMENT_OR_ORDER = 'Judgment or Order'
+    CERTIFICATE = 'Certificate'
+
+
+class MaintenanceWaiverKind(StrEnum):
+    SETTLEMENT = 'Settlement'
+    PRIVATE_AGREEMENT = 'Private Agreement'
+
+
+class RentDebtAssumptionStatus(StrEnum):
+    REJECTED = 'Rejected'
+    PENDING = 'Pending'
+
+
+class RentDebtLandlordAction(StrEnum):
+    NONE = 'None'
+    REMINDER = 'Reminder'
+    TERMINATION = 'Termination'
+    TERMINATION_WITHOUT_NOTICE = 'Termination Without Notice'
+    LAWSUIT = 'Lawsuit'
+    EVICTION_NOTICE = 'Eviction Notice'
+
+
+class ResidenceDocumentKind(StrEnum):
+    SETTLEMENT_PERMIT = 'Settlement Permit'
+    VISA = 'Visa'
+    HUMANITARIAN_RESIDENCE_PERMIT = 'Humanitarian Residence Permit'
+    OTHER_RESIDENCE_PERMIT = 'Other Residence Permit'
+    ASYLUM_SEEKER_PERMIT = 'Asylum Seeker Permit'
+    TOLERATION = 'Toleration'
+    FICTIONAL_CERTIFICATE_DEPORTATION_SUSPENDED = 'Fictional Certificate Deportation Suspended'
+    FICTIONAL_CERTIFICATE_RESIDENCE_PERMITTED = 'Fictional Certificate Residence Permitted'
+    NOT_RECEIVED = 'Not Received'
+
+
+class SubletStatusType(StrEnum):
+    SUBLET = 'Sublet'
+    CAN_BE_SUBLET = 'Can Be Sublet'
+    CANNOT_BE_SUBLET = 'Cannot Be Sublet'
+
+
+class TravelDocumentKind(StrEnum):
+    PASSPORT = 'Passport'
+    PASSPORT_RETENTION_CERTIFICATE = 'Passport Retention Certificate'
+    BORDER_CROSSING_CERTIFICATE = 'Border Crossing Certificate'
+
+
 class BerlinAddresses(SQLModel, table=True):
     __tablename__ = 'berlin_addresses'
     __table_args__ = (
@@ -271,12 +342,12 @@ class UsersBase(SQLModel):
     married_since: datetime.date | None = None
     is_german_citizen: bool | None = None
     is_resident_in_germany: bool | None = None
-    has_guardian: bool | None = None
-    has_custodian: bool | None = None
-    displaced_status: DisplacedStatusType | None = Field(default=None, sa_type=pg_enum(DisplacedStatusType, 'displaced_status_type'))
+    has_guardian: bool | None = Field(default=None, description='A court-appointed legal carer (rechtliche Betreuung) acts for the person')
+    has_custodian: bool | None = Field(default=None, description='A Beistandschaft exists: the youth welfare office supports the person, usually for a child')
+    displaced_status: DisplacedStatusType | None = Field(default=None, sa_type=pg_enum(DisplacedStatusType, 'displaced_status_type'), description='Status under the Federal Expellees Act (Heimatvertriebene, Vertriebene, Spätaussiedler, their spouses or descendants, Sowjetzonenflüchtlinge); none for everyone else')
     displaced_issued_on: datetime.date | None = None
     displaced_issued_by: str | None = Field(default=None, max_length=255)
-    social_security_type: SocialSecurityTypeType | None = Field(default=None, sa_type=pg_enum(SocialSecurityTypeType, 'social_security_type_type'))
+    social_security_type: SocialSecurityTypeType | None = Field(default=None, sa_type=pg_enum(SocialSecurityTypeType, 'social_security_type_type'), description='Which statutory insurance the person is covered by, or None, with the reason given under other information')
     health_insurance_provider: str | None = Field(default=None, max_length=255)
     health_insurance_status: HealthInsuranceStatusType | None = Field(default=None, sa_type=pg_enum(HealthInsuranceStatusType, 'health_insurance_status_type'))
     pension_insurance_provider: str | None = Field(default=None, max_length=255)
@@ -289,12 +360,12 @@ class UsersBase(SQLModel):
     has_applied_for_asylum_benefits: bool | None = None
     is_currently_employed: bool | None = None
     ability_to_work: AbilityToWorkType | None = Field(default=None, sa_type=pg_enum(AbilityToWorkType, 'ability_to_work_type'))
-    has_permanent_reduction_in_earning_capacity: bool | None = None
+    has_permanent_reduction_in_earning_capacity: bool | None = Field(default=None, description='Whether a full reduction in earning capacity has already been assessed (begutachtete volle Erwerbsminderung)')
     has_inpatient_facility_accommodation: bool | None = None
-    gave_away_assets_last_10_years: bool | None = None
-    gross_negligence_last_10_years: bool | None = None
+    gave_away_assets_last_10_years: bool | None = Field(default=None, description='Whether the person gave away assets, real estate included, within the last 10 years')
+    gross_negligence_last_10_years: bool | None = Field(default=None, description='Whether the person gave away assets within the last 10 years (Verschenktes Vermögen innerhalb der letzten 10 Jahre)')
     accomodation_type: AccomodationType | None = Field(default=None, sa_type=pg_enum(AccomodationType, 'accomodation_type'))
-    tenancy_status: TenancyStatusType | None = Field(default=None, sa_type=pg_enum(TenancyStatusType, 'tenancy_status_type'))
+    tenancy_status: TenancyStatusType | None = Field(default=None, sa_type=pg_enum(TenancyStatusType, 'tenancy_status_type'), description='Whether the person rents as main tenant (Hauptmieter) or as subtenant (Untermieter)')
     rent_total: decimal.Decimal | None = Field(default=None, max_digits=10, decimal_places=2)
     hot_water_costs: decimal.Decimal | None = Field(default=None, max_digits=10, decimal_places=2)
     heating_costs: decimal.Decimal | None = Field(default=None, max_digits=10, decimal_places=2)
@@ -307,7 +378,7 @@ class UsersBase(SQLModel):
     iban: str | None = Field(default=None, max_length=50)
     has_disability_id: bool | None = None
     disability_valid_until: datetime.date | None = None
-    merkzeichen: DisabilityMerkzeichenType | None = Field(default=None, sa_type=pg_enum(DisabilityMerkzeichenType, 'disability_merkzeichen_type'))
+    merkzeichen: DisabilityMerkzeichenType | None = Field(default=None, sa_type=pg_enum(DisabilityMerkzeichenType, 'disability_merkzeichen_type'), description='The Merkzeichen (letter code) on the severe disability card, e.g. G, aG, H, Bl')
     disability_application_pending: bool | None = None
     nationality: str | None = Field(default=None, max_length=255)
     second_nationality: str | None = Field(default=None, max_length=255)
@@ -318,7 +389,7 @@ class UsersBase(SQLModel):
     state: str | None = Field(default=None, max_length=255)
     birth_name: str | None = Field(default=None, max_length=255)
     residence_status: str | None = Field(default=None, max_length=255)
-    identification_numbers: str | None = Field(default=None, max_length=255)
+    identification_numbers: str | None = Field(default=None, max_length=255, description='National personal identification number of the person\'s country of origin, if any')
     tax_id: str | None = Field(default=None, max_length=255)
     monthly_income: decimal.Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
     has_assets: bool | None = None
@@ -388,24 +459,171 @@ class UsersBase(SQLModel):
     sublet_unrentable_reason: str | None = Field(default=None, max_length=255)
     inpatient_facility_assigned_until: datetime.date | None = None
     care_level: CareLevelType | None = Field(default=None, sa_type=pg_enum(CareLevelType, 'care_level_type'))
-    can_work_at_least_3h_daily: bool | None = None
+    can_work_at_least_3h_daily: bool | None = Field(default=None, description='The person\'s own estimate whether they could work at least 3 hours a day on the general labour market')
     work_scope_and_type: str | None = Field(default=None, max_length=255)
     employer_name: str | None = Field(default=None, max_length=255)
     education_or_study_subject: str | None = Field(default=None, max_length=255)
     employment_office_customer_number: str | None = Field(default=None, max_length=255)
     commute_distance_km: decimal.Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
-    has_child_with_substantial_income: bool | None = None
-    have_parents_substantial_joint_income: bool | None = None
+    has_child_with_substantial_income: bool | None = Field(default=None, description='Whether one of the person\'s children has an income of 100,000 EUR a year or more')
+    have_parents_substantial_joint_income: bool | None = Field(default=None, description='Whether the person\'s parents together have an income of 100,000 EUR a year or more')
     landlord_address: str | None = Field(default=None, max_length=255)
     main_tenant_name: str | None = Field(default=None, max_length=255)
     vehicle_make: str | None = Field(default=None, max_length=255)
     vehicle_year: str | None = Field(default=None, max_length=4)
-    azr_number: str | None = Field(default=None, max_length=12)
+    azr_number: str | None = Field(default=None, max_length=12, description='Ausländerzentralregister number (AZR-Nummer), only for foreign nationals who have one')
     has_unavoidable_special_need: bool | None = None
     was_self_employed_last_5_years: bool | None = None
     received_wage_replacement_last_5_years: bool | None = None
     did_military_or_voluntary_service_last_5_years: bool | None = None
     cared_for_relatives_last_5_years: bool | None = None
+    attends_school: bool | None = None
+    claims_pregnancy_additional_need: bool | None = None
+    costly_nutrition_person_names: str | None = Field(default=None, sa_type=Text)
+    divorce_before_1977_fault: str | None = Field(default=None, max_length=255)
+    divorce_case_number: str | None = Field(default=None, max_length=255)
+    divorce_court: str | None = Field(default=None, max_length=255)
+    divorce_date: datetime.date | None = None
+    expecting_mother_due_date: datetime.date | None = None
+    expecting_mother_first_name: str | None = Field(default=None, max_length=255)
+    expecting_mother_last_name: str | None = Field(default=None, max_length=255)
+    father_address: str | None = Field(default=None, max_length=255)
+    father_employer: str | None = Field(default=None, max_length=255)
+    father_name: str | None = Field(default=None, max_length=255)
+    father_occupation: str | None = Field(default=None, max_length=255)
+    former_spouse_address: str | None = Field(default=None, max_length=255)
+    former_spouse_date_of_birth: datetime.date | None = None
+    former_spouse_date_of_death: datetime.date | None = None
+    former_spouse_name: str | None = Field(default=None, max_length=255)
+    former_spouse_no_pension_contributions_reason: str | None = Field(default=None, max_length=255)
+    former_spouse_paid_pension_contributions: bool | None = None
+    former_spouse_pension_insurer: str | None = Field(default=None, max_length=255)
+    furnished_sublet_rent_income: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    furnished_sublet_room_count: int | None = None
+    further_gifted_assets: bool | None = None
+    had_rent_debts_before: bool | None = None
+    has_applied_for_sgb2_benefits: bool | None = None
+    has_maintenance_proceedings: bool | None = None
+    has_motor_vehicle: bool | None = None
+    has_no_income: bool | None = None
+    has_other_assets: bool | None = None
+    has_other_termination_reasons: bool | None = None
+    has_private_maintenance_agreement: bool | None = None
+    has_real_estate: bool | None = None
+    has_savings_and_cash: bool | None = None
+    has_securities: bool | None = None
+    has_subsidised_private_pension: bool | None = None
+    has_transfer_contract_claims: bool | None = None
+    has_utility_arrears: bool | None = None
+    has_valuables: bool | None = None
+    has_waived_maintenance: bool | None = None
+    id_document_issuing_authority: str | None = Field(default=None, max_length=255)
+    id_document_valid_until: datetime.date | None = None
+    landlord_not_willing_reasons: str | None = Field(default=None, sa_type=Text)
+    landlord_willing_to_continue: bool | None = None
+    lost_home_over_rent_debts: bool | None = None
+    lost_home_when: str | None = Field(default=None, max_length=255)
+    lost_home_where: str | None = Field(default=None, max_length=255)
+    main_tenant_relationship: MainTenantRelationshipType | None = Field(default=None, sa_type=pg_enum(MainTenantRelationshipType, 'main_tenant_relationship_type'))
+    maintenance_last_payment: str | None = Field(default=None, max_length=255)
+    maintenance_order_amount: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    maintenance_order_court_and_case_number: str | None = Field(default=None, max_length=255)
+    maintenance_ordered_by_court: bool | None = None
+    maintenance_payment_amount: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    maintenance_proceedings_kind: MaintenanceProceedingsKind | None = Field(default=None, sa_type=pg_enum(MaintenanceProceedingsKind, 'maintenance_proceedings_kind'))
+    maintenance_waiver_kind: MaintenanceWaiverKind | None = Field(default=None, sa_type=pg_enum(MaintenanceWaiverKind, 'maintenance_waiver_kind'))
+    marital_status_since: datetime.date | None = None
+    mortgage_admin_surcharge_monthly: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    mortgage_amount: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    mortgage_creditor: str | None = Field(default=None, max_length=255)
+    mortgage_interest_monthly: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    mortgage_interest_rate: decimal.Decimal | None = Field(default=None, max_digits=10, decimal_places=2)
+    mortgage_repayment_monthly: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    mother_address: str | None = Field(default=None, max_length=255)
+    mother_employer: str | None = Field(default=None, max_length=255)
+    mother_name: str | None = Field(default=None, max_length=255)
+    mother_occupation: str | None = Field(default=None, max_length=255)
+    other_information: str | None = Field(default=None, sa_type=Text)
+    other_termination_reasons: str | None = Field(default=None, sa_type=Text)
+    parental_maintenance_amount: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    parental_maintenance_authority: str | None = Field(default=None, max_length=255)
+    parental_maintenance_case_number: str | None = Field(default=None, max_length=255)
+    parental_maintenance_last_payment: str | None = Field(default=None, max_length=255)
+    parental_maintenance_set: bool | None = None
+    parental_maintenance_set_amount: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    parental_maintenance_title_kind: MaintenanceTitleKind | None = Field(default=None, sa_type=pg_enum(MaintenanceTitleKind, 'maintenance_title_kind'))
+    paternity_established: bool | None = None
+    previous_rent_debts_amount: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    previous_rent_debts_covered_by: str | None = Field(default=None, max_length=255)
+    previous_rent_debts_when: str | None = Field(default=None, max_length=255)
+    private_maintenance_agreement_amount_or_kind: str | None = Field(default=None, max_length=255)
+    private_maintenance_agreement_lawyer: str | None = Field(default=None, max_length=255)
+    property_address: str | None = Field(default=None, max_length=255)
+    property_assessed_value: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    property_charge_capital_levy: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    property_charge_capitalised_bvg_basic_pension: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    property_charge_chimney_sweep: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    property_charge_drainage: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    property_charge_fire_insurance: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    property_charge_liability_insurance: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    property_charge_mortgage_profit_levy: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    property_charge_property_tax: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    property_charge_street_cleaning: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    property_charge_waste_collection: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    property_charge_water_supply: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    property_co_owners: str | None = Field(default=None, max_length=255)
+    property_living_area: decimal.Decimal | None = Field(default=None, max_digits=10, decimal_places=2)
+    property_market_value: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
+    property_number_of_rooms: int | None = None
+    property_plot_area: decimal.Decimal | None = Field(default=None, max_digits=10, decimal_places=2)
+    property_tenants: str | None = Field(default=None, max_length=255)
+    receives_citizens_benefit: bool | None = None
+    receives_housing_benefit: bool | None = None
+    receives_integration_assistance: bool | None = None
+    receives_maintenance_allowance: bool | None = None
+    receives_parental_maintenance: bool | None = None
+    receives_unemployment_benefit: bool | None = None
+    reduced_work_capacity_is_permanent: bool | None = None
+    rent_debt_assumption_application_date: datetime.date | None = None
+    rent_debt_assumption_applied_at_employment_agency: bool | None = None
+    rent_debt_assumption_status: RentDebtAssumptionStatus | None = Field(default=None, sa_type=pg_enum(RentDebtAssumptionStatus, 'rent_debt_assumption_status'))
+    rent_debt_instalments_impossible_reason: str | None = Field(default=None, sa_type=Text)
+    rent_debt_landlord_action: RentDebtLandlordAction | None = Field(default=None, sa_type=pg_enum(RentDebtLandlordAction, 'rent_debt_landlord_action'))
+    rent_debt_landlord_action_date: datetime.date | None = None
+    rent_debt_reason: str | None = Field(default=None, sa_type=Text)
+    rent_debt_remarks: str | None = Field(default=None, sa_type=Text)
+    school_address: str | None = Field(default=None, max_length=255)
+    school_name: str | None = Field(default=None, max_length=255)
+    sublet_status: SubletStatusType | None = Field(default=None, sa_type=pg_enum(SubletStatusType, 'sublet_status_type'), description='Whether part of the home is sublet, could be sublet, or cannot be sublet')
+    utility_arrears_kind: str | None = Field(default=None, max_length=255)
+    vehicle_holder: str | None = Field(default=None, max_length=255)
+    # Anlage 2 of the Grundsicherung application, asked of every non-German in the household
+    asylum_applied_on: datetime.date | None = None
+    asylum_lawsuit_filed_on: datetime.date | None = None
+    asylum_lawyer: str | None = Field(default=None, max_length=255)
+    asylum_office: str | None = Field(default=None, max_length=255)
+    asylum_rejected_on: datetime.date | None = None
+    asylum_status: AsylumStatusType | None = Field(default=None, sa_type=pg_enum(AsylumStatusType, 'asylum_status_type'))
+    declaration_of_commitment_period: str | None = Field(default=None, max_length=255)
+    declaration_of_commitment_sponsor: str | None = Field(default=None, max_length=255)
+    employment_permission: EmploymentPermissionType | None = Field(default=None, sa_type=pg_enum(EmploymentPermissionType, 'employment_permission_type'))
+    employment_permission_issued_by: str | None = Field(default=None, max_length=255)
+    employment_permission_valid_until: datetime.date | None = None
+    has_declaration_of_commitment: bool | None = None
+    last_entry_date: datetime.date | None = None
+    last_habitual_residence_abroad: str | None = Field(default=None, max_length=255)
+    previous_stays_in_germany: str | None = Field(default=None, max_length=255)
+    reasons_for_stay: str | None = Field(default=None, sa_type=Text)
+    residence_document_issued_by: str | None = Field(default=None, max_length=255)
+    residence_document_kind: ResidenceDocumentKind | None = Field(default=None, sa_type=pg_enum(ResidenceDocumentKind, 'residence_document_kind'))
+    residence_document_lawsuit_filed_on: datetime.date | None = None
+    residence_document_lawyer: str | None = Field(default=None, max_length=255)
+    residence_document_valid_until: datetime.date | None = None
+    travel_document_issued_by: str | None = Field(default=None, max_length=255)
+    travel_document_issued_on: datetime.date | None = None
+    travel_document_kind: TravelDocumentKind | None = Field(default=None, sa_type=pg_enum(TravelDocumentKind, 'travel_document_kind'))
+    travel_document_number: str | None = Field(default=None, max_length=255)
+    travel_document_valid_until: datetime.date | None = None
 
 
     @field_validator("iban", "bic", mode="before")
@@ -434,7 +652,7 @@ class Users(UsersBase, table=True):
         CheckConstraint('previous_benefits_start_date IS NULL OR previous_benefits_end_date IS NULL OR previous_benefits_end_date >= previous_benefits_start_date', name='users_previous_benefits_period'),
         CheckConstraint('inpatient_facility_move_in_date IS NULL OR inpatient_facility_assigned_until IS NULL OR inpatient_facility_assigned_until >= inpatient_facility_move_in_date', name='users_facility_period'),
         UniqueConstraint('authentik_id', name='users_authentik_id_key'),
-        UniqueConstraint('phone_number', name='users_phone_number_key')
+        UniqueConstraint('phone_number', name='users_phone_number_key'),
     )
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True, sa_column_kwargs={'server_default': text('gen_random_uuid()')})
@@ -446,7 +664,7 @@ class Users(UsersBase, table=True):
     phone_number: str | None = Field(default=None, max_length=32)
     district: str | None = Field(default=None, max_length=255)
     monthly_expenses_total: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
-    
+
     conversations: list['Conversations'] = Relationship(back_populates='fk_user', passive_deletes='all')
     user_applications: list['UserApplications'] = Relationship(back_populates='fk_user', passive_deletes='all')
     user_tutorial_states: list['UserTutorialStates'] = Relationship(back_populates='user', passive_deletes='all')
@@ -521,6 +739,34 @@ class AssociatedPersonsBase(SQLModel):
     has_applied_for_asylum_benefits: bool | None = None
     has_child_with_substantial_income: bool | None = None
     have_parents_substantial_joint_income: bool | None = None
+    has_no_income: bool | None = None
+    # Anlage 2 of the Grundsicherung application, asked of every non-German in the household
+    asylum_applied_on: datetime.date | None = None
+    asylum_lawsuit_filed_on: datetime.date | None = None
+    asylum_lawyer: str | None = Field(default=None, max_length=255)
+    asylum_office: str | None = Field(default=None, max_length=255)
+    asylum_rejected_on: datetime.date | None = None
+    asylum_status: AsylumStatusType | None = Field(default=None, sa_type=pg_enum(AsylumStatusType, 'asylum_status_type'))
+    declaration_of_commitment_period: str | None = Field(default=None, max_length=255)
+    declaration_of_commitment_sponsor: str | None = Field(default=None, max_length=255)
+    employment_permission: EmploymentPermissionType | None = Field(default=None, sa_type=pg_enum(EmploymentPermissionType, 'employment_permission_type'))
+    employment_permission_issued_by: str | None = Field(default=None, max_length=255)
+    employment_permission_valid_until: datetime.date | None = None
+    has_declaration_of_commitment: bool | None = None
+    last_entry_date: datetime.date | None = None
+    last_habitual_residence_abroad: str | None = Field(default=None, max_length=255)
+    previous_stays_in_germany: str | None = Field(default=None, max_length=255)
+    reasons_for_stay: str | None = Field(default=None, sa_type=Text)
+    residence_document_issued_by: str | None = Field(default=None, max_length=255)
+    residence_document_kind: ResidenceDocumentKind | None = Field(default=None, sa_type=pg_enum(ResidenceDocumentKind, 'residence_document_kind'))
+    residence_document_lawsuit_filed_on: datetime.date | None = None
+    residence_document_lawyer: str | None = Field(default=None, max_length=255)
+    residence_document_valid_until: datetime.date | None = None
+    travel_document_issued_by: str | None = Field(default=None, max_length=255)
+    travel_document_issued_on: datetime.date | None = None
+    travel_document_kind: TravelDocumentKind | None = Field(default=None, sa_type=pg_enum(TravelDocumentKind, 'travel_document_kind'))
+    travel_document_number: str | None = Field(default=None, max_length=255)
+    travel_document_valid_until: datetime.date | None = None
 
 
     @field_validator("date_of_birth")
@@ -554,16 +800,16 @@ class AssociatedPersons(AssociatedPersonsBase, table=True):
         CheckConstraint('inpatient_facility_assigned_from IS NULL OR inpatient_facility_assigned_until IS NULL OR inpatient_facility_assigned_until >= inpatient_facility_assigned_from', name='associated_persons_facility_period'),
         CheckConstraint('previous_benefits_start_date IS NULL OR previous_benefits_end_date IS NULL OR previous_benefits_end_date >= previous_benefits_start_date', name='associated_persons_previous_benefits_period'),
         CheckConstraint('reduced_work_capacity_start_date IS NULL OR reduced_work_capacity_end_date IS NULL OR reduced_work_capacity_end_date >= reduced_work_capacity_start_date', name='associated_persons_work_capacity_period'),
-        Index('associated_persons_user_id_idx', 'user_id', 'sort_order')
+        Index('associated_persons_user_id_idx', 'user_id', 'sort_order'),
     )
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True, sa_column_kwargs={'server_default': text('gen_random_uuid()')})
     user_id: uuid.UUID = Field(foreign_key='users.id', ondelete='CASCADE')
-    monthly_expenses_total: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
     
     created_at: datetime.datetime | None = Field(default=None, nullable=False, sa_column_kwargs={'server_default': text('now()')})
     updated_at: datetime.datetime | None = Field(default=None, nullable=False, sa_column_kwargs={'server_default': text('now()'), 'server_onupdate': FetchedValue()})
     
+    monthly_expenses_total: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
 
     user: 'Users' = Relationship(back_populates='associated_persons')
     asset_entries: list['AssetEntries'] = Relationship(back_populates='person', passive_deletes='all')
@@ -676,8 +922,6 @@ class AssetEntries(AssetEntriesBase, table=True):
     created_at: datetime.datetime | None = Field(default=None, nullable=False, sa_column_kwargs={'server_default': text('now()')})
     updated_at: datetime.datetime | None = Field(default=None, nullable=False, sa_column_kwargs={'server_default': text('now()'), 'server_onupdate': FetchedValue()})
     person_id: uuid.UUID | None = Field(default=None, foreign_key='associated_persons.id', ondelete='CASCADE')
-    amount: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
-    description: str | None = Field(default=None, sa_type=Text)
 
     person: Optional['AssociatedPersons'] = Relationship(back_populates='asset_entries')
     user: 'Users' = Relationship(back_populates='asset_entries')

@@ -760,7 +760,7 @@ async def test_update_user_data_updates_users_table(mock_db):
         user_id="test-auth-id", user_name="1234567890", session_id="test-session-id", is_authenticated=True
     )
 
-    result = await update_user_data({"phone_number": "0987654321"}, current_user, mock_db, mock_user_service)
+    result = await update_user_data({"email": "anna@example.org"}, current_user, mock_db, mock_user_service)
 
     assert result["status"] == "success"
     mock_db.commit.assert_called_once()
@@ -795,7 +795,7 @@ async def test_update_user_data_db_error_rollback(mock_db):
         user_id="test-auth-id", user_name="1234567890", session_id="test-session-id", is_authenticated=True
     )
 
-    result = await update_user_data({"phone_number": "0987654321"}, current_user, mock_db, mock_user_service)
+    result = await update_user_data({"email": "anna@example.org"}, current_user, mock_db, mock_user_service)
 
     assert result == {"error": "Database error during user data update."}
     mock_db.rollback.assert_called()

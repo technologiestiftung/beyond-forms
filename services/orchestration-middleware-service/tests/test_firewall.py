@@ -23,7 +23,8 @@ def override_dependencies():
     app.dependency_overrides[get_current_user] = override_get_current_user
     app.dependency_overrides[require_authenticated_user] = override_get_current_user
     app.dependency_overrides[get_user_service] = lambda: mock_user_service
-    yield
+    with patch("src.routes.user.profile_tree", return_value={}):
+        yield
     app.dependency_overrides.clear()
 
 
