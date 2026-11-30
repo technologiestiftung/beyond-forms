@@ -18,11 +18,15 @@ from src.models import (
     UsersUpdateWithRelations,
 )
 from src.services.user_service import (
+    RELATION_KEYS,
     ProfileWriteError,
     UserService,
     get_user_service,
     write_profile_payload,
     stored_money_row,
+    ProfileValuesRejected,
+    ValidationEngineUnavailable,
+    check_profile_values,
 )
 from src.utils import get_google_id_token
 from src.services.form_context import ENGINE_FORM_TYPES, profile_tree
@@ -105,8 +109,22 @@ def update_user_profile(
     if not db_user:
         raise HTTPException(status_code=404, detail="User profile not found")
 
-    # Persist incoming fields to database first (decoupled draft)
     logger.info(f"[DEBUG] update_user_profile payload: {payload.model_dump(exclude_unset=True)}")
+    headers = {}
+    token = get_google_id_token(ENDPOINT_VALIDATION_ENGINE)
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+
+    try:
+        check_profile_values(
+            payload.model_dump(exclude_unset=True, exclude=RELATION_KEYS),
+            [person.model_dump(exclude_unset=True) for person in payload.associated_persons or []],
+        )
+    except ProfileValuesRejected as exc:
+        return JSONResponse(status_code=422, content=exc.body)
+    except ValidationEngineUnavailable as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
     try:
         write_profile_payload(db, db_user, payload)
     except ProfileWriteError as exc:
@@ -126,11 +144,6 @@ def update_user_profile(
     params = {}
     if validate_entire_form is not None:
         params["validate_entire_form"] = validate_entire_form
-
-    headers = {}
-    token = get_google_id_token(ENDPOINT_VALIDATION_ENGINE)
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
 
     response = None
     wizard_data = {}

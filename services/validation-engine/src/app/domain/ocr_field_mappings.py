@@ -58,36 +58,4 @@ OCR_TO_PROFILE_FIELD_MAP = {
     "account_holder_name": "account_holder",
 }
 
-PROFILE_FIELD_TO_VALIDATOR = {
-    "rent_total": "coerced_decimal",
-    "heating_costs": "coerced_decimal",
-    "hot_water_costs": "coerced_decimal",
-    "living_area": "coerced_decimal",
-    "monthly_income": "coerced_decimal",
-    "number_of_rooms": "positive_integer",
-    "date_of_birth": "coerced_date",
-    "nationality": "coerced_country",
-    "legal_gender": "coerced_gender",
-    "first_name": "non_empty_string",
-    "last_name": "non_empty_string",
-    "zip_code": "german_zip_code",
-    "street": "non_empty_string",
-    "house_number": "non_empty_string",
-    "city": "non_empty_string",
-    "state": "non_empty_string",
-    "place_of_birth": "non_empty_string",
-    "residence_status": "non_empty_string",
-    "marital_status": "non_empty_string",
-    "second_nationality": "coerced_country",
-    "identification_numbers": "non_empty_string",
-    "social_security_no": "non_empty_string",
-    "pension_insurance_no": "non_empty_string",
-    "iban": "non_empty_string",
-    "bank_name": "non_empty_string",
-    "account_holder": "non_empty_string",
-    "health_insurance_status": "non_empty_string",
-    "health_insurance_provider": "non_empty_string",
-    "is_main_tenant": "coerced_bool",
-}
-
 ADDRESS_PROFILE_COMPONENTS = ("street", "house_number", "zip_code", "city", "state")

@@ -11,7 +11,8 @@ from app.validators.ocr_preprocessors import (
     clean_decimal_string,
     parse_date_string,
     parse_german_bool,
-    normalize_gender_string
+    normalize_gender_string,
+    remove_whitespace,
 )
 from app.domain.global_enums import Gender
 
@@ -21,8 +22,12 @@ PhoneNumber = Annotated[str, PhoneNumberValidator(default_region="DE", number_fo
 Percentage = Annotated[float, Field(ge=0.0, le=100.0)]
 CareDependencyLevel = Annotated[int, Field(ge=1, le=5)]
 GermanZipCode = Annotated[str, Field(pattern=r"^\d{5}$")]
+Bic = Annotated[str, Field(pattern=r"^[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$")]
+# Rentenversicherungsnummer: area, date of birth, initial, serial and check digit, often written with spaces
+PensionInsuranceNumber = Annotated[str, BeforeValidator(remove_whitespace), Field(pattern=r"^\d{8}[A-Z]\d{3}$")]
 
 CoercedDecimal = Annotated[decimal.Decimal, BeforeValidator(clean_decimal_string)]
+Money = Annotated[decimal.Decimal, BeforeValidator(clean_decimal_string), Field(ge=0)]
 CoercedDate = Annotated[date, BeforeValidator(parse_date_string)]
 CoercedPastDate = Annotated[PastDate, BeforeValidator(parse_date_string)]
 CoercedFutureDate = Annotated[FutureDate, BeforeValidator(parse_date_string)]
@@ -51,7 +56,7 @@ field_registry.register("care_dependency_level", CareDependencyLevel)
 field_registry.register("german_zip_code", GermanZipCode)
 field_registry.register("coerced_decimal", CoercedDecimal)
 field_registry.register("coerced_date", CoercedDate)
-field_registry.register("coerced__past_date", CoercedPastDate)
+field_registry.register("coerced_past_date", CoercedPastDate)
 field_registry.register("coerced_future_date", CoercedFutureDate)
 field_registry.register("coerced_bool", CoercedBool)
 field_registry.register("coerced_country", CoercedCountry)

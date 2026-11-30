@@ -1,6 +1,8 @@
 import decimal
 import uuid
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
+
+import pytest
 from src.models import (
     AssociatedPersons,
     AssociationType,
@@ -13,7 +15,7 @@ from src.models import (
     DocumentStatusType,
     UserApplications,
 )
-from src.services.user_service import UserService, write_profile_payload
+from src.services.user_service import ProfileValuesRejected, UserService, check_profile_values, write_profile_payload
 
 
 def test_cleanup_missing_gcs_files():
@@ -113,3 +115,20 @@ def test_an_applicant_income_write_keeps_the_partners_row_of_the_same_type():
 
     rows = {(row.person is partner, row.monthly_amount, row.awarding_office) for row in user.income_entries}
     assert rows == {(False, 650, None), (True, 300, "DRV Bund")}
+
+
+def _engine_answer(status_code, validation_errors=None):
+    return MagicMock(status_code=status_code, json=MagicMock(return_value={"validation_errors": validation_errors}))
+
+
+def test_check_profile_values_names_the_person_whose_value_is_rejected():
+    rejected = {"date_of_birth": [{"field_path": "date_of_birth", "message": "Date should be in the past"}]}
+    with patch("requests.post", side_effect=[_engine_answer(200), _engine_answer(422, rejected)]) as post:
+        with pytest.raises(ProfileValuesRejected) as raised:
+            check_profile_values({"first_name": "Helmut"}, [{"date_of_birth": "2999-01-01"}])
+
+    assert raised.value.body["validation_errors"] == {"associated_persons.0.date_of_birth": rejected["date_of_birth"]}
+    assert [call.kwargs["json"] for call in post.call_args_list] == [
+        {"fields": {"first_name": "Helmut"}},
+        {"fields": {"date_of_birth": "2999-01-01"}},
+    ]

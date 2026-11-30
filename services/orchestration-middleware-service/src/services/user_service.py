@@ -1,9 +1,12 @@
+import os
 import uuid
 import logging
-from typing import Any, Mapping, Optional
+from typing import Any, Mapping, Optional, Sequence
 from google.cloud import storage
 
+import requests
 from fastapi import HTTPException, Depends
+from fastapi.encoders import jsonable_encoder
 from sqlalchemy.orm import Session, object_session
 
 from src.models import (
@@ -28,14 +31,76 @@ from pydantic import BaseModel, ValidationError
 
 from src.db import get_db
 from src.services.berlin_districts import sync_berlin_district
+from src.utils import get_google_id_token
 
 logger = logging.getLogger(__name__)
+
+
+ENDPOINT_VALIDATION_ENGINE = os.environ.get("ENDPOINT_VALIDATION_ENGINE", "http://validation-engine:8080")
 
 
 class ProfileWriteError(Exception):
     """A payload the caller sent is not writable. Every route translates this into its own
     idiom (tool-error dict, HTTP 422, DemoSeedError) so one bad payload cannot mean three
     different things depending on which endpoint received it."""
+
+
+class ProfileValuesRejected(ProfileWriteError):
+    """The validation engine rejected values; `body` is its 422 response, field by field."""
+
+    def __init__(self, body: dict):
+        errors = body.get("validation_errors") or {}
+        messages = [f"{field}: {error['message']}" for field, items in errors.items() for error in items]
+        super().__init__("; ".join(messages) or "Invalid values")
+        self.body = body
+
+
+class ValidationEngineUnavailable(Exception):
+    """The validation engine could not check the values, so nothing may be written."""
+
+    def __init__(self, status_code: int, detail: str):
+        super().__init__(detail)
+        self.status_code = status_code
+        self.detail = detail
+
+
+def check_profile_values(columns: Mapping[str, Any], people: Sequence[Mapping[str, Any]] = ()) -> None:
+    """Every write checks its values with the validation engine before anything is stored: the user's
+    columns, and each person's, which share their names. Raises ProfileValuesRejected or
+    ValidationEngineUnavailable."""
+    errors = _rejected_values(columns)
+    for index, person in enumerate(people):
+        errors |= {f"associated_persons.{index}.{name}": items for name, items in _rejected_values(person).items()}
+    if errors:
+        raise ProfileValuesRejected({"detail": "Validation failed", "validation_errors": errors})
+
+
+def _rejected_values(fields: Mapping[str, Any]) -> dict[str, list]:
+    if not fields:
+        return {}
+    headers = {}
+    token = get_google_id_token(ENDPOINT_VALIDATION_ENGINE)
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    try:
+        response = requests.post(
+            f"{ENDPOINT_VALIDATION_ENGINE}/validate-fields",
+            json={"fields": jsonable_encoder(fields)},
+            headers=headers,
+            timeout=10,
+        )
+    except requests.exceptions.RequestException as e:
+        logger.error(f"Failed to call validation engine: {str(e)}", exc_info=True)
+        raise ValidationEngineUnavailable(504, "Gateway Timeout: Could not reach upstream service.") from e
+    if response.status_code in (401, 403):
+        logger.error(f"Middleware failed to authenticate with Validation Engine: {response.status_code}")
+        raise ValidationEngineUnavailable(502, "Upstream service authentication failure.")
+    if response.status_code == 422:
+        return response.json().get("validation_errors") or {}
+    if response.status_code >= 400:
+        logger.error(f"Validation engine failed to check profile values: {response.status_code}")
+        raise ValidationEngineUnavailable(502, "Upstream service returned an error.")
+    return {}
 
 
 def _collection_writer(model: type, schema: type[BaseModel], attr: str):

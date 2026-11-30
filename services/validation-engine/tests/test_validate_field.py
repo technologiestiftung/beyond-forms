@@ -47,19 +47,6 @@ def test_success_for_valid_email_format(mock_field_registry: Dict[str, Any]) -> 
     assert response_data["validated_value"] == valid_email
 
 
-def test_validate_fields_endpoint_fail_closed_on_unknown() -> None:
-    request_payload = {
-        "fields": {
-            "some_completely_random_unknown_field_name": "Some text",
-        }
-    }
-    response = client.post("/validate-fields", json=request_payload)
-    response_data = response.json()
-
-    assert response.status_code == 422
-    assert "some_completely_random_unknown_field_name" in response_data["validation_errors"]
-
-
 def test_validate_fields_address_mapping() -> None:
     request_payload = {
         "fields": {
@@ -275,3 +262,35 @@ def test_validate_fields_with_identity_document_nationality_de_syncs_german_citi
     assert body["profile_sync"]["nationality"] == "DE"
     assert body["profile_sync"]["is_german_citizen"] is True
     assert body["profile_sync"]["residence_status"] == "Citizen"
+
+
+def test_validate_fields_checks_iban_checksum_and_normalises_pension_number() -> None:
+    response = client.post(
+        "/validate-fields",
+        json={"fields": {"iban": "DE89370400440532013001", "pension_insurance_no": "52 171060 S 060"}},
+    )
+
+    assert response.status_code == 422
+    assert set(response.json()["validation_errors"]) == {"iban"}
+
+    response = client.post("/validate-fields", json={"fields": {"pension_insurance_no": "52 171060 S 060"}})
+    assert response.json()["validated_fields"] == {"pension_insurance_no": "52171060S060"}
+
+
+def test_validate_fields_rejects_future_previous_benefits_end() -> None:
+    response = client.post("/validate-fields", json={"fields": {"previous_benefits_end_date": "2999-01-01"}})
+
+    assert response.status_code == 422
+
+
+def test_validate_fields_lets_columns_without_a_rule_through() -> None:
+    response = client.post("/validate-fields", json={"fields": {"rent_total": "650,00", "related_to_landlord": True}})
+
+    assert response.json()["validated_fields"] == {"rent_total": 650.0, "related_to_landlord": True}
+
+
+def test_validate_fields_lets_a_value_be_cleared() -> None:
+    response = client.post("/validate-fields", json={"fields": {"iban": None}})
+
+    assert response.status_code == 200
+    assert response.json()["validated_fields"] == {"iban": None}

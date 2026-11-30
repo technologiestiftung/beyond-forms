@@ -1,15 +1,14 @@
 from dataclasses import dataclass, field
 from typing import Any
 
-from pydantic import TypeAdapter, ValidationError
+from pydantic import ValidationError
 
 from app.domain.ocr_field_mappings import (
     ADDRESS_PROFILE_COMPONENTS,
     ALLOWED_PROFILE_FIELDS,
     OCR_TO_PROFILE_FIELD_MAP,
-    PROFILE_FIELD_TO_VALIDATOR,
 )
-from app.domain.registry import field_registry
+from app.domain.profile import Profile
 from app.validation.address import parse_address
 from app.validation.error_formatting import format_validation_errors
 from beyondforms.document_schemas.document_registry import document_registry
@@ -24,22 +23,14 @@ class FieldValidationResult:
 
 
 def _validate_profile_field(profile_field: str, raw_value: Any) -> tuple[list[dict[str, Any]] | None, Any]:
-    validator_name = PROFILE_FIELD_TO_VALIDATOR.get(profile_field)
-    if not validator_name:
-        if raw_value is None or raw_value == "":
-            return None, None
-        return [
-            {
-                "field_path": profile_field,
-                "message": f"No validator mapped for field: '{profile_field}'",
-                "type": "value_error",
-            }
-        ], None
+    """One value against its column's rule in `Profile`; a column without a rule passes as it is."""
+    if raw_value is None or raw_value == "":
+        return None, None
+    if profile_field not in Profile.model_fields:
+        return None, raw_value
 
     try:
-        validator_type = field_registry.get(validator_name)
-        validated_val = TypeAdapter(validator_type).validate_python(raw_value)
-        return None, validated_val
+        return None, getattr(Profile.model_validate({profile_field: raw_value}), profile_field)
     except ValidationError as error:
         return format_validation_errors(error.errors()), None
     except Exception as error:

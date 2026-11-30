@@ -1,0 +1,82 @@
+from typing import Optional
+
+from pydantic_extra_types.iban import IBAN
+from app.domain.field_types import NonEmptyString, Money, Bic, GermanZipCode, CoercedPastDate, CoercedGender, CoercedCountry, PensionInsuranceNumber, CoercedBool, CoercedDecimal, CoercedDate, Percentage
+from pydantic import BaseModel, PositiveInt
+
+class Profile(BaseModel):
+    """What makes a value valid for each profile column, whichever form asks for it."""
+
+    first_name: Optional[NonEmptyString] = None
+    last_name: Optional[NonEmptyString] = None
+    date_of_birth: Optional[CoercedPastDate] = None
+    place_of_birth: Optional[NonEmptyString] = None
+    legal_gender: Optional[CoercedGender] = None
+    marital_status: Optional[NonEmptyString] = None
+    married_since: Optional[CoercedPastDate] = None
+    nationality: Optional[CoercedCountry] = None
+    second_nationality: Optional[CoercedCountry] = None
+    residence_status: Optional[NonEmptyString] = None
+    identification_numbers: Optional[NonEmptyString] = None
+    displaced_issued_on: Optional[CoercedPastDate] = None
+    previous_benefits_start_date: Optional[CoercedPastDate] = None
+    previous_benefits_end_date: Optional[CoercedPastDate] = None
+    street: Optional[NonEmptyString] = None
+    house_number: Optional[NonEmptyString] = None
+    zip_code: Optional[GermanZipCode] = None
+    city: Optional[NonEmptyString] = None
+    state: Optional[NonEmptyString] = None
+    resident_in_berlin_since: Optional[CoercedPastDate] = None
+    resident_in_district_since: Optional[CoercedPastDate] = None
+    social_security_no: Optional[NonEmptyString] = None
+    pension_insurance_no: Optional[PensionInsuranceNumber] = None
+    health_insurance_status: Optional[NonEmptyString] = None
+    health_insurance_provider: Optional[NonEmptyString] = None
+    iban: Optional[IBAN] = None
+    bic: Optional[Bic] = None
+    bank_name: Optional[NonEmptyString] = None
+    account_holder: Optional[NonEmptyString] = None
+    rent_total: Optional[Money] = None
+    heating_costs: Optional[Money] = None
+    hot_water_costs: Optional[Money] = None
+    cable_tv_costs: Optional[Money] = None
+    rent_arrears_amount: Optional[Money] = None
+    sublet_rent_income: Optional[Money] = None
+    monthly_income: Optional[Money] = None
+    living_area: Optional[CoercedDecimal] = None
+    number_of_rooms: Optional[PositiveInt] = None
+    persons_in_household_count: Optional[PositiveInt] = None
+    is_main_tenant: Optional[CoercedBool] = None
+    asylum_applied_on: Optional[CoercedPastDate] = None
+    asylum_lawsuit_filed_on: Optional[CoercedPastDate] = None
+    asylum_rejected_on: Optional[CoercedPastDate] = None
+    divorce_date: Optional[CoercedPastDate] = None
+    former_spouse_date_of_birth: Optional[CoercedPastDate] = None
+    former_spouse_date_of_death: Optional[CoercedPastDate] = None
+    last_entry_date: Optional[CoercedPastDate] = None
+    marital_status_since: Optional[CoercedPastDate] = None
+    rent_debt_assumption_application_date: Optional[CoercedPastDate] = None
+    residence_document_lawsuit_filed_on: Optional[CoercedPastDate] = None
+    travel_document_issued_on: Optional[CoercedPastDate] = None
+    id_document_valid_until: Optional[CoercedDate] = None
+    travel_document_valid_until: Optional[CoercedDate] = None
+    residence_document_valid_until: Optional[CoercedDate] = None
+    employment_permission_valid_until: Optional[CoercedDate] = None
+    expecting_mother_due_date: Optional[CoercedDate] = None
+    rent_debt_landlord_action_date: Optional[CoercedDate] = None
+    furnished_sublet_rent_income: Optional[Money] = None
+    maintenance_order_amount: Optional[Money] = None
+    maintenance_payment_amount: Optional[Money] = None
+    mortgage_amount: Optional[Money] = None
+    mortgage_admin_surcharge_monthly: Optional[Money] = None
+    mortgage_interest_monthly: Optional[Money] = None
+    mortgage_repayment_monthly: Optional[Money] = None
+    parental_maintenance_amount: Optional[Money] = None
+    parental_maintenance_set_amount: Optional[Money] = None
+    previous_rent_debts_amount: Optional[Money] = None
+    property_assessed_value: Optional[Money] = None
+    property_market_value: Optional[Money] = None
+    property_living_area: Optional[CoercedDecimal] = None
+    property_plot_area: Optional[CoercedDecimal] = None
+    property_number_of_rooms: Optional[PositiveInt] = None
+    mortgage_interest_rate: Optional[Percentage] = None

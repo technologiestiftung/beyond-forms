@@ -43,6 +43,10 @@ def parse_date_string(val: Any) -> Any:
                 pass
     return val
 
+def remove_whitespace(val: Any) -> Any:
+    return re.sub(r"\s", "", val) if isinstance(val, str) else val
+
+
 def parse_german_bool(val: Any) -> Any:
     if isinstance(val, str):
         s = val.strip().lower()

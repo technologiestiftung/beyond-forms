@@ -19,12 +19,16 @@ from src.db import get_db
 from src.models import AssociatedPersonsCreate, Users as DbUser, ChatMessageRoleType, UsersUpdateWithRelations
 from src.prompts import SYSTEM_PROMPT, generate_tool_usage_prompt
 from src.services.user_service import (
+    RELATION_KEYS,
     ProfileWriteError,
     UserService,
     apply_profile_key,
     get_user_service,
     ordered_profile_items,
     write_profile_payload,
+    ProfileValuesRejected,
+    ValidationEngineUnavailable,
+    check_profile_values,
 )
 from src.services.conversation_service import ConversationService, get_conversation_service
 from src.services.rag_service import search_knowledge_base
@@ -140,6 +144,19 @@ def _update_user_data_sync(updates: dict, current_user: AuthUser, db: Session, u
     user_row = db.get(DbUser, internal_user_id)
     if user_row is None:
         return {"error": "Row not found in table 'users' for user."}
+
+    try:
+        people = updates_by_table.get("associated_persons")
+        check_profile_values(
+            {key: value for key, value in updates_by_table.items() if key not in RELATION_KEYS},
+            [
+                {key: value for key, value in person.items() if key not in ("id", "sort_order")}
+                for person in (people if isinstance(people, list) else [])
+                if isinstance(person, dict)
+            ],
+        )
+    except (ProfileValuesRejected, ValidationEngineUnavailable) as exc:
+        return {"error": str(exc)}
 
     try:
         for key, value in ordered_profile_items(updates_by_table):
@@ -362,10 +379,16 @@ def _save_card_answer(db: Session, user_row: Optional[DbUser], card_call: dict, 
     if errors:
         raise HTTPException(status_code=422, detail="; ".join(errors))
     try:
+        check_profile_values(
+            payload.model_dump(exclude_unset=True, exclude=RELATION_KEYS),
+            [person.model_dump(exclude_unset=True) for person in payload.associated_persons or []],
+        )
         write_profile_payload(db, user_row, payload)
     except ProfileWriteError as exc:
         db.rollback()
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ValidationEngineUnavailable as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     return json.dumps({"card_id": card_id, "saved": values}, default=str)
 
 
