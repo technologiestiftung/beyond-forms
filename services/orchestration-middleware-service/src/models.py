@@ -665,15 +665,15 @@ class Users(UsersBase, table=True):
     district: str | None = Field(default=None, max_length=255)
     monthly_expenses_total: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
 
-    conversations: list['Conversations'] = Relationship(back_populates='fk_user', passive_deletes='all')
-    user_applications: list['UserApplications'] = Relationship(back_populates='fk_user', passive_deletes='all')
-    user_tutorial_states: list['UserTutorialStates'] = Relationship(back_populates='user', passive_deletes='all')
-    associated_persons: list['AssociatedPersons'] = Relationship(back_populates='user', passive_deletes='all')
-    asset_entries: list['AssetEntries'] = Relationship(back_populates='user', passive_deletes='all')
-    benefit_claim_entries: list['BenefitClaimEntries'] = Relationship(back_populates='user', passive_deletes='all')
-    expense_entries: list['ExpenseEntries'] = Relationship(back_populates='user', passive_deletes='all')
-    income_entries: list['IncomeEntries'] = Relationship(back_populates='user', passive_deletes='all')
-    user_documents: list['UserDocuments'] = Relationship(back_populates='fk_user', passive_deletes='all')
+    conversations: list['Conversations'] = Relationship(back_populates='fk_user', sa_relationship_kwargs={'cascade': 'all, delete-orphan'})
+    user_applications: list['UserApplications'] = Relationship(back_populates='fk_user', sa_relationship_kwargs={'cascade': 'all, delete-orphan'})
+    user_tutorial_states: list['UserTutorialStates'] = Relationship(back_populates='user', sa_relationship_kwargs={'cascade': 'all, delete-orphan'})
+    associated_persons: list['AssociatedPersons'] = Relationship(back_populates='user', sa_relationship_kwargs={'cascade': 'all, delete-orphan'})
+    asset_entries: list['AssetEntries'] = Relationship(back_populates='user', sa_relationship_kwargs={'cascade': 'all, delete-orphan'})
+    benefit_claim_entries: list['BenefitClaimEntries'] = Relationship(back_populates='user', sa_relationship_kwargs={'cascade': 'all, delete-orphan'})
+    expense_entries: list['ExpenseEntries'] = Relationship(back_populates='user', sa_relationship_kwargs={'cascade': 'all, delete-orphan'})
+    income_entries: list['IncomeEntries'] = Relationship(back_populates='user', sa_relationship_kwargs={'cascade': 'all, delete-orphan'})
+    user_documents: list['UserDocuments'] = Relationship(back_populates='fk_user', sa_relationship_kwargs={'cascade': 'all, delete-orphan'})
 
 
 class AssociatedPersonsBase(SQLModel):
@@ -812,10 +812,10 @@ class AssociatedPersons(AssociatedPersonsBase, table=True):
     monthly_expenses_total: decimal.Decimal | None = Field(default=None, sa_type=MONEY_NONNEG)
 
     user: 'Users' = Relationship(back_populates='associated_persons')
-    asset_entries: list['AssetEntries'] = Relationship(back_populates='person', passive_deletes='all')
-    benefit_claim_entries: list['BenefitClaimEntries'] = Relationship(back_populates='person', passive_deletes='all')
-    expense_entries: list['ExpenseEntries'] = Relationship(back_populates='person', passive_deletes='all')
-    income_entries: list['IncomeEntries'] = Relationship(back_populates='person', passive_deletes='all')
+    asset_entries: list['AssetEntries'] = Relationship(back_populates='person', sa_relationship_kwargs={'cascade': 'all, delete-orphan'})
+    benefit_claim_entries: list['BenefitClaimEntries'] = Relationship(back_populates='person', sa_relationship_kwargs={'cascade': 'all, delete-orphan'})
+    expense_entries: list['ExpenseEntries'] = Relationship(back_populates='person', sa_relationship_kwargs={'cascade': 'all, delete-orphan'})
+    income_entries: list['IncomeEntries'] = Relationship(back_populates='person', sa_relationship_kwargs={'cascade': 'all, delete-orphan'})
 
 
 class ConversationsBase(SQLModel):
@@ -834,7 +834,7 @@ class Conversations(ConversationsBase, table=True):
     updated_at: datetime.datetime | None = Field(default=None, sa_column_kwargs={'server_default': text('now()'), 'server_onupdate': FetchedValue()})
 
     fk_user: 'Users' = Relationship(back_populates='conversations')
-    conversation_messages: list['ConversationMessages'] = Relationship(back_populates='fk_conversation', passive_deletes='all')
+    conversation_messages: list['ConversationMessages'] = Relationship(back_populates='fk_conversation', sa_relationship_kwargs={'cascade': 'all, delete-orphan'})
 
 
 class UserApplications(SQLModel, table=True):
@@ -850,7 +850,7 @@ class UserApplications(SQLModel, table=True):
     last_reminded_at: datetime.datetime | None = None
 
     fk_user: 'Users' = Relationship(back_populates='user_applications')
-    user_documents: list['UserDocuments'] = Relationship(back_populates='fk_application', passive_deletes='all')
+    user_documents: list['UserDocuments'] = Relationship(back_populates='fk_application', sa_relationship_kwargs={'cascade': 'all, delete-orphan'})
 
 
 class PersonRowCreate(SQLModel):
