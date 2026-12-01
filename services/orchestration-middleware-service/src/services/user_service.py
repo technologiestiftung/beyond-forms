@@ -75,7 +75,8 @@ def check_profile_values(columns: Mapping[str, Any], people: Sequence[Mapping[st
 
 
 def missing_fields(form_type: str, form_content: Mapping[str, Any], timeout: float = 10) -> Optional[dict[str, Any]]:
-    """The validation engine's `/missing-fields` answer for a profile tree, or None while it is unavailable."""
+    """The validation engine's `/missing-fields` answer for a profile tree, or None while it is unavailable or has
+    no model of the form yet."""
     headers = {}
     token = get_google_id_token(ENDPOINT_VALIDATION_ENGINE)
     if token:
@@ -87,6 +88,8 @@ def missing_fields(form_type: str, form_content: Mapping[str, Any], timeout: flo
             headers=headers,
             timeout=timeout,
         )
+        if response.status_code == 404:
+            return None
         response.raise_for_status()
         return response.json()
     except requests.exceptions.RequestException:

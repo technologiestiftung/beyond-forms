@@ -37,3 +37,13 @@ def test_prepare_chat_messages_injection():
     assert "Crucial Data Persistence Rules" in messages[0]["content"]
     assert messages[1]["role"] == "user"
     assert messages[1]["content"] == "Hello"
+
+
+def test_the_application_state_comes_last_and_leaves_the_system_prompt_alone():
+    from src.routes.llm import _prepare_chat_messages
+
+    context = [{"role": "user", "content": "Hello"}]
+    plain, with_state = _prepare_chat_messages(context), _prepare_chat_messages(context, "[Application state] open")
+
+    assert with_state[0] == plain[0]
+    assert with_state[-1] == {"role": "user", "content": "[Application state] open"}

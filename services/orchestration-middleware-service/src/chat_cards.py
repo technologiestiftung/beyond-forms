@@ -130,13 +130,13 @@ def option_key(value: Any) -> str:
 
 
 APPLICATION_DONE_PROMPT = (
-    "Everything the user's Grundsicherungsantrag needs is answered, so there is nothing left to ask. If they ask to "
+    "Everything this application needs is answered, so there is nothing left to ask for it. If they ask to "
     "continue, tell them their answers are complete and that they can review them under Antrag."
 )
 
 
 def card_prompt(section: dict) -> str:
-    """Tells the model which open questions a card can ask, for whom, and which texts `show_card` needs."""
+    """The open quick answers, for whom, and the option keys `show_card` needs labels for."""
     whose = [
         f"{'the user' if person == 'applicant' else 'their partner'}: {', '.join(fields)}"
         for person, fields in section["card"].items()
@@ -152,18 +152,7 @@ def card_prompt(section: dict) -> str:
         else:
             detail = "choice; option_labels keys: " + ", ".join(option_key(o) for o in i.options)
         lines.append(f'- "{i.key}": {detail}')
-    return (
-        "While helping the user with their Grundsicherungsantrag (Grundsicherung im Alter und bei "
-        "Erwerbsminderung), questions with a fixed set of answers can be asked as a quick answer: when you ask "
-        "them, call `show_card` with their fields so the user can tap or pick instead of typing, with one short, "
-        "natural sentence before it. Put questions that belong together on one card. Ask like a person would in "
-        "conversation. Not while the user is explaining something or asking you something: answer them first. "
-        "When you ask about the user's spouse or partner, set `person` to `partner`; for another person, to "
-        "their id.\n"
-        f"Open quick answers - {'; '.join(whose)}\n"
-        "For a card, write the question, an optional hint, a label for each field and a label for each option "
-        "value:\n" + "\n".join(lines)
-    )
+    return f"Open quick answers - {'; '.join(whose)}\n" + "\n".join(lines)
 
 
 def _text_errors(value: Any, name: str, required: bool = True) -> list[str]:

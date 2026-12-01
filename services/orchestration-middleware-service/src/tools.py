@@ -67,16 +67,19 @@ AVAILABLE_TOOLS = [
         "type": "function",
         "function": {
             "name": SHOW_CARD_TOOL_NAME,
-            "description": "Shows a quick answer inside the chat (options to tap or pick) for the questions you are "
-            "asking. Only for the open quick answers the system prompt lists.",
+            "description": "Shows a quick answer inside the chat, options to tap or a list to pick from, so the user "
+            "need not type. Use it while helping with an application, when you ask questions with a fixed set of "
+            "answers, with one short, natural sentence before it. Only the open quick answers the application state "
+            "lists can go on a card; put questions that belong together on one card. Ask like a person would in "
+            "conversation; not while the user is explaining something or asking you something: answer them first.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "fields": {
                         "type": "array",
                         "items": {"type": "string"},
-                        "description": "The open quick answers this card asks, from the system prompt's list; "
-                        "the ones that belong together",
+                        "description": "The open quick answers this card asks, from the application state's "
+                        "list; the ones that belong together",
                     },
                     "person": {
                         "type": "string",

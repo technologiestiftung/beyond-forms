@@ -3,7 +3,7 @@ import re
 import uuid
 import json
 import decimal
-from datetime import date
+from datetime import date, datetime
 from types import SimpleNamespace
 import pytest
 from unittest.mock import MagicMock, patch, AsyncMock
@@ -15,7 +15,7 @@ from beyondforms.auth import User as AuthUser, get_current_user, require_authent
 from src.routes.llm import update_user_data, get_user_data, get_conversation_service
 from src.services.user_service import ProfileValuesRejected, get_user_service, write_profile_payload
 from src.services.conversation_service import ConversationService
-from src.models import AssociatedPersons, AssociationType, Users as DbUser, GenderType
+from src.models import AssociatedPersons, AssociationType, Users as DbUser, GenderType, UserApplications
 from src.db import get_db
 from src.main import app
 from src.tools import AVAILABLE_TOOLS
@@ -482,7 +482,7 @@ _IBAN_REJECTED = ProfileValuesRejected(
 
 @pytest.fixture
 def profile_row(validation_engine):
-    row = DbUser()
+    row = DbUser(user_applications=[UserApplications(form_type="antrag_grundsicherung_im_alter", status="in_progress")])
     validation_engine.return_value = _section("first_name", "has_guardian", "has_custodian")
     with patch("src.routes.llm._load_user_row", return_value=row):
         yield row
@@ -516,10 +516,15 @@ def _stored(mock_conv_service, role: str) -> list[dict]:
     return [c.kwargs for c in mock_conv_service.add_message.call_args_list if c.kwargs["role"].value == role]
 
 
+def _state(mock_completion, call: int = 0) -> str:
+    """The application state the model is told, or "" without one."""
+    messages = mock_completion.call_args_list[call].kwargs["messages"]
+    return next((m["content"] for m in messages if str(m.get("content")).startswith("[Application state")), "")
+
+
 def _quick_answers(mock_completion, call: int = 0):
-    """The open quick answers the system prompt lists, by person."""
-    system_prompt = mock_completion.call_args_list[call].kwargs["messages"][0]["content"]
-    match = re.search(r"Open quick answers - (.+)", system_prompt)
+    """The open quick answers the application state lists, by person."""
+    match = re.search(r"Open quick answers - (.+)", _state(mock_completion, call))
     return match and match.group(1)
 
 
@@ -587,6 +592,39 @@ def test_chat_stream_offers_no_card_when_the_rules_have_none(
 
 
 @patch("src.routes.llm.acompletion", new_callable=AsyncMock)
+def test_chat_stream_takes_the_state_from_the_last_worked_on_form_the_engine_knows(
+    mock_completion, mock_conv_service, mock_conv, profile_row, validation_engine
+):
+    profile_row.user_applications.append(
+        UserApplications(form_type="antrag_wohngeld", status="in_progress", updated_at=datetime(2026, 12, 1))
+    )
+    validation_engine.side_effect = [None, _section("has_guardian")]
+    mock_completion.return_value = _text_stream("Weiter.")
+
+    client.post("/chat/stream", json=_run_input("Weiter"))
+
+    assert [c.args[0] for c in validation_engine.call_args_list] == [
+        "antrag_wohngeld",
+        "antrag_grundsicherung_im_alter",
+    ]
+    assert _state(mock_completion).startswith("[Application state of `antrag_grundsicherung_im_alter`")
+
+
+@patch("src.routes.llm.acompletion", new_callable=AsyncMock)
+def test_chat_stream_tells_no_state_without_an_open_application(
+    mock_completion, mock_conv_service, mock_conv, profile_row, validation_engine
+):
+    profile_row.user_applications[0].status = "submitted"
+    validation_engine.return_value = _section("has_guardian")
+    mock_completion.return_value = _text_stream("Hallo!")
+
+    client.post("/chat/stream", json=_run_input("Hallo"))
+
+    validation_engine.assert_not_called()
+    assert _state(mock_completion) == ""
+
+
+@patch("src.routes.llm.acompletion", new_callable=AsyncMock)
 def test_chat_stream_never_lets_the_model_call_an_open_application_complete(
     mock_completion, mock_conv_service, mock_conv, profile_row, validation_engine
 ):
@@ -595,7 +633,7 @@ def test_chat_stream_never_lets_the_model_call_an_open_application_complete(
 
     client.post("/chat/stream", json=_run_input("Sind wir fertig?"))
 
-    system_prompt = mock_completion.call_args.kwargs["messages"][0]["content"]
+    system_prompt = _state(mock_completion)
     assert "not complete" in system_prompt
 
 
@@ -608,7 +646,7 @@ def test_chat_stream_asks_free_answers_in_conversation(
 
     client.post("/chat/stream", json=_run_input("Weiter"))
 
-    system_prompt = mock_completion.call_args.kwargs["messages"][0]["content"]
+    system_prompt = _state(mock_completion)
     assert "first_name, last_name" in system_prompt
 
 
@@ -621,8 +659,8 @@ def test_chat_stream_tells_the_model_when_the_application_is_complete(
 
     client.post("/chat/stream", json=_run_input("Weiter"))
 
-    system_prompt = mock_completion.call_args.kwargs["messages"][0]["content"]
-    assert "Everything the user's Grundsicherungsantrag needs is answered" in system_prompt
+    system_prompt = _state(mock_completion)
+    assert "Everything this application needs is answered" in system_prompt
     assert _quick_answers(mock_completion) is None
 
 

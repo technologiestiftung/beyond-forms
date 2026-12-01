@@ -1,4 +1,5 @@
 import asyncio
+import datetime
 import enum
 import json
 import typing
@@ -28,6 +29,7 @@ from src.models import (
     ExpenseEntriesCreate,
     IncomeEntriesCreate,
     MaritalStatusType,
+    StatusType,
     Users as DbUser,
     UsersPublicWithRelations,
     UsersUpdate,
@@ -353,17 +355,14 @@ async def berlin_social_services_knowledge_base(question: str) -> str:
         return f"Error: The knowledge base is temporarily unavailable. Details: {str(e)}"
 
 
-def _prepare_chat_messages(context_messages: list[dict], card_instructions: str = "") -> list[dict]:
-    """
-    Constructs the final, immutable messages payload for LiteLLM inference,
-    prepending the unified System Prompt and pre-cached dynamic tool instructions
-    without modifying execution state.
-    """
-    final_system_prompt = SYSTEM_PROMPT + generate_tool_usage_prompt()
-    if card_instructions:
-        final_system_prompt += "\n\n" + card_instructions
-    messages = [{"role": "system", "content": final_system_prompt}]
+def _prepare_chat_messages(context_messages: list[dict], application_state: str = "") -> list[dict]:
+    """The messages for one inference: the static system prompt, the conversation, and last the current state of
+    the application. The state changes with every answer, so it comes after the history, which keeps the cached
+    prefix intact; Gemini takes any system message into its system instruction, so it is a user turn."""
+    messages = [{"role": "system", "content": SYSTEM_PROMPT + generate_tool_usage_prompt()}]
     messages.extend(context_messages)
+    if application_state:
+        messages.append({"role": "user", "content": application_state})
     return messages
 
 
@@ -394,22 +393,35 @@ def _load_user_row(db: Session, user_service: UserService, current_user: AuthUse
         return None
 
 
-async def _next_card(form_content: Optional[dict]) -> tuple[Optional[dict], str]:
-    """The form's next open section, and what the model is told about it. The form decides what comes
-    next; the model words the questions and picks which quick answers to ask together."""
+STATE_HEADER = "[Application state of `{form_type}` from the system, not written by the user; never quote it]\n"
+
+
+def _form_types(user_row: DbUser) -> list[str]:
+    """The forms of the user's open applications, the one worked on last first."""
+    open_applications = [a for a in user_row.user_applications if a.status == StatusType.IN_PROGRESS]
+    open_applications.sort(key=lambda a: a.updated_at or datetime.datetime.min, reverse=True)
+    return list(dict.fromkeys(a.form_type for a in open_applications))
+
+
+async def _next_card(form_content: Optional[dict], form_types: list[str]) -> tuple[Optional[dict], str]:
+    """The next open section of the first form the validation engine has a model of, and the application state
+    the model is told. The form decides what comes next; the model words the questions and picks which quick
+    answers to ask together."""
     if form_content is None:
         return None, ""
-    missing = await asyncio.to_thread(
-        missing_fields, "antrag_grundsicherung_im_alter", form_content, CARD_EVALUATION_TIMEOUT_SECONDS
-    )
-    if missing is None:
+    for form_type in form_types:
+        missing = await asyncio.to_thread(missing_fields, form_type, form_content, CARD_EVALUATION_TIMEOUT_SECONDS)
+        if missing is not None:
+            break
+    else:
         return None, ""
+    header = STATE_HEADER.format(form_type=form_type)
     if missing["is_complete"]:
-        return None, APPLICATION_DONE_PROMPT
+        return None, header + APPLICATION_DONE_PROMPT
     section = next_section(missing["missing_fields"])
     prompt = (
-        "The user's Grundsicherungsantrag is not complete yet. Never tell the user it is complete or that "
-        "everything is recorded.\n"
+        header + "This application is not complete yet. Never tell the user it is complete or that everything is "
+        "recorded.\n"
         "Still open in this part, `partner.` for the user's spouse or partner: "
         + ", ".join(section["open"])
         + ". Ask in everyday words, a few questions that belong together at a time. Never mention forms, fields, "
@@ -580,6 +592,7 @@ async def handle_chat_stream(
     # profile_tree lazy-loads related rows on `db`, which the worker thread in _next_card must
     # not touch, so only the finished dict is handed over
     form_content = profile_tree(user_row) if user_row is not None else None
+    form_types = _form_types(user_row) if user_row is not None else []
     available_tools = AVAILABLE_TOOLS
 
     tool_name_to_function_dict = {
@@ -598,8 +611,8 @@ async def handle_chat_stream(
 
         yield encoder.encode(RunStartedEvent(thread_id=thread_id, run_id=run_id))
 
-        open_section, card_instructions = await _next_card(form_content)
-        messages = _prepare_chat_messages(context_messages, card_instructions)
+        open_section, application_state = await _next_card(form_content, form_types)
+        messages = _prepare_chat_messages(context_messages, application_state)
 
         for round_num in range(1, MAX_TOOL_CALL_ROUNDS + 1):
             message_id = str(uuid.uuid4())
