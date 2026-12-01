@@ -67,12 +67,22 @@ AVAILABLE_TOOLS = [
         "type": "function",
         "function": {
             "name": SHOW_CARD_TOOL_NAME,
-            "description": "Shows the user the next card of their Grundsicherung application inside the chat, instead of "
-            "asking in text. Only for the card the system prompt names as next; it lists the input keys to label.",
+            "description": "Shows a quick answer inside the chat (options to tap or pick) for the questions you are "
+            "asking. Only for the open quick answers the system prompt lists.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "card_id": {"type": "string", "description": "The card_id the system prompt names"},
+                    "fields": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "The open quick answers this card asks, from the system prompt's list; "
+                        "the ones that belong together",
+                    },
+                    "person": {
+                        "type": "string",
+                        "description": "Who the answer is about: leave it out for the user, `partner` for their "
+                        "spouse or partner, or the id of another person in the household",
+                    },
                     "question": {
                         "type": "string",
                         "maxLength": MAX_TEXT_LENGTH,
@@ -93,7 +103,7 @@ AVAILABLE_TOOLS = [
                         f"at most {MAX_TEXT_LENGTH} characters",
                     },
                 },
-                "required": ["card_id", "question", "labels"],
+                "required": ["fields", "question", "labels"],
             },
         },
     },

@@ -16,7 +16,16 @@ from litellm import acompletion
 import logging
 
 from src.db import get_db
-from src.models import AssociatedPersonsCreate, Users as DbUser, ChatMessageRoleType, UsersUpdateWithRelations
+from src.models import (
+    AssociatedPersons,
+    AssociatedPersonsCreate,
+    AssociatedPersonsUpdate,
+    AssociationType,
+    ChatMessageRoleType,
+    MaritalStatusType,
+    Users as DbUser,
+    UsersUpdateWithRelations,
+)
 from src.prompts import SYSTEM_PROMPT, generate_tool_usage_prompt
 from src.services.user_service import (
     RELATION_KEYS,
@@ -29,13 +38,21 @@ from src.services.user_service import (
     ProfileValuesRejected,
     ValidationEngineUnavailable,
     check_profile_values,
+    missing_fields,
 )
 from src.services.conversation_service import ConversationService, get_conversation_service
 from src.services.rag_service import search_knowledge_base
 from beyondforms.auth import User as AuthUser, get_current_user, require_authenticated_user
 from src.tools import AVAILABLE_TOOLS, SHOW_CARD_TOOL_NAME
-from src.chat_cards import APPLICATION_DONE_PROMPT, build_card_view, card_prompt, validate_card_answer
-from src.services.wizard_rules import evaluate, evaluation_payload, rules_steps
+from src.chat_cards import (
+    APPLICATION_DONE_PROMPT,
+    build_card_view,
+    card_prompt,
+    card_step,
+    next_section,
+    validate_card_answer,
+)
+from src.services.form_context import PARTNER_TYPES, profile_tree
 from ag_ui.core import RunStartedEvent, RunFinishedEvent, RunErrorEvent, TextMessageChunkEvent, ToolCallChunkEvent
 from ag_ui.encoder import EventEncoder
 from ag_ui.core.types import RunAgentInput
@@ -298,20 +315,6 @@ def _tool_args(tool_call: dict) -> dict:
     return args if isinstance(args, dict) else {}
 
 
-def _answered_card_ids(context_messages: list[dict]) -> set[str]:
-    answered = set()
-    for message in context_messages:
-        if message["role"] != "tool" or message.get("name") != SHOW_CARD_TOOL_NAME:
-            continue
-        try:
-            result = json.loads(message.get("content") or "{}")
-        except json.JSONDecodeError:
-            continue
-        if isinstance(result, dict) and "saved" in result:
-            answered.add(result.get("card_id"))
-    return answered
-
-
 def _load_user_row(db: Session, user_service: UserService, current_user: AuthUser) -> Optional[DbUser]:
     try:
         return db.get(DbUser, user_service.get_internal_user_id(current_user.user_name))
@@ -319,34 +322,43 @@ def _load_user_row(db: Session, user_service: UserService, current_user: AuthUse
         return None
 
 
-async def _next_card(form_content: Optional[dict], answered_card_ids: set[str]) -> tuple[Optional[str], str]:
-    """The step the validation engine stops at, if it is a card, and what the model is told about it."""
+async def _next_card(form_content: Optional[dict]) -> tuple[Optional[dict], str]:
+    """The form's next open section, and what the model is told about it. The form decides what comes
+    next; the model words the questions and picks which quick answers to ask together."""
     if form_content is None:
         return None, ""
-    evaluation = await asyncio.to_thread(evaluate, form_content, CARD_EVALUATION_TIMEOUT_SECONDS)
-    step_id = (evaluation or {}).get("next_step")
-    if step_id == "END":
-        return None, APPLICATION_DONE_PROMPT
-    step = rules_steps().get(step_id, {})
-    if not step.get("columns"):
+    missing = await asyncio.to_thread(
+        missing_fields, "antrag_grundsicherung_im_alter", form_content, CARD_EVALUATION_TIMEOUT_SECONDS
+    )
+    if missing is None:
         return None, ""
-    prompt = card_prompt(step_id, step)
-    if step_id in answered_card_ids:
-        prompt += (
-            "\nThe user already answered this card, but it is not complete yet: show it again and say what is missing."
-        )
-    return step_id, prompt
+    if missing["is_complete"]:
+        return None, APPLICATION_DONE_PROMPT
+    section = next_section(missing["missing_fields"])
+    prompt = (
+        "The user's Grundsicherungsantrag is not complete yet. Never tell the user it is complete or that "
+        "everything is recorded.\n"
+        "Still open in this part, `partner.` for the user's spouse or partner: "
+        + ", ".join(section["open"])
+        + ". Ask in everyday words, a few questions that belong together at a time. Never mention forms, fields, "
+        "sections, attachments or cards; the user should feel they are talking, not filling in a form.\n"
+    )
+    return section, prompt + card_prompt(section)
 
 
-def _card_view(
-    tool_call: dict, offered_card: Optional[str], already_shown: bool
-) -> tuple[Optional[dict], Optional[str]]:
+def _card_view(tool_call: dict, section: Optional[dict], already_shown: bool) -> tuple[Optional[dict], Optional[str]]:
     if already_shown:
         return None, "Only one card can be shown per answer."
     args = _tool_args(tool_call)
-    if offered_card is None or args.get("card_id") != offered_card:
-        return None, f"Unknown card_id: {args.get('card_id')}"
-    view, errors = build_card_view(offered_card, rules_steps()[offered_card], args)
+    fields, person = args.get("fields"), args.get("person") or "applicant"
+    step = card_step(fields)
+    open_for = (section or {}).get("card", {}).get(person)
+    if section is None or step is None or (open_for is not None and not set(fields) <= set(open_for)):
+        return (
+            None,
+            f"These can't be asked as a quick answer now: {fields}. Use the open quick answers the system prompt lists.",
+        )
+    view, errors = build_card_view(",".join(fields), step, args)
     if errors:
         return None, "Fix the card texts and call show_card again: " + "; ".join(errors)
     return view, None
@@ -365,31 +377,71 @@ async def _run_server_tool(tool_name_to_function_dict: dict, tool_call: dict):
         return {"error": f"Error executing tool {function_name}: {fn_err}"}
 
 
+PARTNER_BY_MARITAL_STATUS = {
+    MaritalStatusType.MARRIED: AssociationType.SPOUSE,
+    MaritalStatusType.REGISTERED_CIVIL_PARTNERSHIP: AssociationType.REGISTERED_PARTNER,
+    MaritalStatusType.COHABITING: AssociationType.COHABITING_PARTNER,
+}
+
+
+def _card_person(user_row: DbUser, person: str) -> AssociatedPersons:
+    """The person a card is about: a stored person by id, or the partner, added from the marital status
+    while nobody has entered them yet."""
+    people = sorted(user_row.associated_persons, key=lambda p: p.sort_order or 0)
+    if person != "partner":
+        stored = next((p for p in people if str(p.id) == person), None)
+        if stored is None:
+            raise ProfileWriteError(f"no stored person with id {person}")
+        return stored
+    partner = next((p for p in people if p.association_type in PARTNER_TYPES), None)
+    if partner is None:
+        association_type = PARTNER_BY_MARITAL_STATUS.get(user_row.marital_status)
+        if association_type is None:
+            raise ProfileWriteError("the user has no spouse or partner; their marital status comes first")
+        partner = AssociatedPersons(association_type=association_type, sort_order=len(people))
+        user_row.associated_persons.append(partner)
+    return partner
+
+
 def _save_card_answer(db: Session, user_row: Optional[DbUser], card_call: dict, content: str) -> str:
-    """Validates and saves the values a card submitted; returns the tool result for the model."""
-    card_id = _tool_args(card_call).get("card_id")
-    step = rules_steps().get(card_id)
+    """Validates and saves the values a card submitted, onto the user or the person it is about;
+    returns the tool result for the model."""
+    fields = _tool_args(card_call).get("fields")
+    person = _tool_args(card_call).get("person")
+    step = card_step(fields)
     try:
         values = json.loads(content).get("values")
     except (json.JSONDecodeError, AttributeError):
         values = None
     if not step or user_row is None:
         raise HTTPException(status_code=422, detail="This card can't be saved")
-    payload, errors = validate_card_answer(step, values)
+    about_someone_else = person not in (None, "applicant")
+    payload, errors = (
+        validate_card_answer(step, values, AssociatedPersonsUpdate)
+        if about_someone_else
+        else validate_card_answer(step, values)
+    )
     if errors:
         raise HTTPException(status_code=422, detail="; ".join(errors))
     try:
-        check_profile_values(
-            payload.model_dump(exclude_unset=True, exclude=RELATION_KEYS),
-            [person.model_dump(exclude_unset=True) for person in payload.associated_persons or []],
-        )
-        write_profile_payload(db, user_row, payload)
+        if about_someone_else:
+            fields = payload.model_dump(exclude_unset=True)
+            check_profile_values({}, [fields])
+            row = _card_person(user_row, person)
+            for key, value in fields.items():
+                setattr(row, key, value)
+        else:
+            check_profile_values(
+                payload.model_dump(exclude_unset=True, exclude=RELATION_KEYS),
+                [p.model_dump(exclude_unset=True) for p in payload.associated_persons or []],
+            )
+            write_profile_payload(db, user_row, payload)
     except ProfileWriteError as exc:
         db.rollback()
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ValidationEngineUnavailable as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-    return json.dumps({"card_id": card_id, "saved": values}, default=str)
+    return json.dumps({"card_id": ",".join(fields), "saved": values}, default=str)
 
 
 @router.post("/chat/stream")
@@ -453,10 +505,9 @@ async def handle_chat_stream(
 
     context_messages = conv_service.get_conversation_context(conversation_id, limit=CHAT_CONTEXT_WINDOW_SIZE)
 
-    # evaluation_payload may lazy-load income rows on `db`, which the worker thread in
-    # _next_card must not touch, so only the finished dict is handed over
-    form_content = evaluation_payload(user_row) if user_row is not None else None
-    answered_card_ids = _answered_card_ids(context_messages)
+    # profile_tree lazy-loads related rows on `db`, which the worker thread in _next_card must
+    # not touch, so only the finished dict is handed over
+    form_content = profile_tree(user_row) if user_row is not None else None
     available_tools = AVAILABLE_TOOLS
 
     tool_name_to_function_dict = {
@@ -475,7 +526,7 @@ async def handle_chat_stream(
 
         yield encoder.encode(RunStartedEvent(thread_id=thread_id, run_id=run_id))
 
-        offered_card, card_instructions = await _next_card(form_content, answered_card_ids)
+        open_section, card_instructions = await _next_card(form_content)
         messages = _prepare_chat_messages(context_messages, card_instructions)
 
         for round_num in range(1, MAX_TOOL_CALL_ROUNDS + 1):
@@ -542,7 +593,7 @@ async def handle_chat_stream(
                 for tool_call in tool_calls_list:
                     function_name = tool_call["function"]["name"]
                     if function_name == SHOW_CARD_TOOL_NAME:
-                        view, card_error = _card_view(tool_call, offered_card, already_shown=card_call is not None)
+                        view, card_error = _card_view(tool_call, open_section, already_shown=card_call is not None)
                         if view is not None:
                             # answered by the user's click, so it gets no result here
                             card_call, card_view = tool_call, view

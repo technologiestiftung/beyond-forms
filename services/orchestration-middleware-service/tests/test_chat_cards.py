@@ -4,7 +4,7 @@ import decimal
 import pytest
 from unittest.mock import MagicMock
 
-from src.chat_cards import build_card_view, card_inputs, card_prompt, validate_card_answer
+from src.chat_cards import build_card_view, card_inputs, card_prompt, next_section, validate_card_answer
 from src.models import AccomodationType, IncomeEntries, IncomeType, Users, UsersUpdateWithRelations
 from src.services.user_service import write_profile_payload
 from src.services.wizard_rules import RULES_PATH, application_start_step, evaluation_payload, rules_steps
@@ -88,10 +88,31 @@ def test_income_lines_become_optional_amounts():
     ]
 
 
-def test_card_prompt_names_the_card_and_its_input_keys():
-    prompt = card_prompt("step_applicant_legal_support", rules_steps()["step_applicant_legal_support"])
-    assert 'card_id "step_applicant_legal_support"' in prompt
+def test_next_section_offers_only_fixed_answers_per_person():
+    section = next_section(
+        [
+            "personal_details -> applicant -> first_name",
+            "personal_details -> applicant -> date_of_birth",
+            "personal_details -> applicant -> has_custodian",
+            "personal_details -> applicant -> citizenship -> nationality",
+            "personal_details -> partner -> legal_gender",
+            "work_capacity -> applicant -> care -> is_care_dependent",
+        ]
+    )
+
+    assert section["name"] == "personal_details"
+    assert section["card"] == {"applicant": ["has_custodian", "nationality"], "partner": ["legal_gender"]}
+    assert "citizenship.nationality" in section["open"] and "partner.legal_gender" in section["open"]
+
+
+def test_card_prompt_lists_the_open_quick_answers_by_person():
+    prompt = card_prompt(
+        {"name": "personal_details", "open": [], "card": {"applicant": ["has_custodian"], "partner": ["nationality"]}}
+    )
+
+    assert "Open quick answers - the user: has_custodian; their partner: nationality" in prompt
     assert '"has_custodian": choice; option_labels keys: true, false' in prompt
+    assert '"nationality": dropdown filled from the countries list' in prompt
 
 
 def test_build_card_view_puts_the_texts_on_the_fixed_inputs():

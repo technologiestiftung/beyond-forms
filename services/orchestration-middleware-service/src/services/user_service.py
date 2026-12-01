@@ -74,6 +74,26 @@ def check_profile_values(columns: Mapping[str, Any], people: Sequence[Mapping[st
         raise ProfileValuesRejected({"detail": "Validation failed", "validation_errors": errors})
 
 
+def missing_fields(form_type: str, form_content: Mapping[str, Any], timeout: float = 10) -> Optional[dict[str, Any]]:
+    """The validation engine's `/missing-fields` answer for a profile tree, or None while it is unavailable."""
+    headers = {}
+    token = get_google_id_token(ENDPOINT_VALIDATION_ENGINE)
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    try:
+        response = requests.post(
+            f"{ENDPOINT_VALIDATION_ENGINE}/missing-fields",
+            json={"form_type": form_type, "form_content": form_content},
+            headers=headers,
+            timeout=timeout,
+        )
+        response.raise_for_status()
+        return response.json()
+    except requests.exceptions.RequestException:
+        logger.warning("Validation engine /missing-fields is unavailable", exc_info=True)
+        return None
+
+
 def _rejected_values(fields: Mapping[str, Any]) -> dict[str, list]:
     if not fields:
         return {}
