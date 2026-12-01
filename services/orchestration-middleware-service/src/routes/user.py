@@ -4,21 +4,32 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 
 from beyondforms.auth import User as AuthUser, require_authenticated_user
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Query
 from fastapi.responses import JSONResponse
 import requests
 from sqlalchemy.orm import Session
 from src.db import get_db
-from src.models import Users as DbUser, UploadedFiles, UserDocuments
-from src.schemas import AssociatedPersonSchema, IncomeEntrySchema, UserProfileValidationSchema
+from src.models import (
+    AssociatedPersonsCreate,
+    IncomeEntriesCreate,
+    Users as DbUser,
+    UploadedFiles,
+    UserDocuments,
+    UsersUpdateWithRelations,
+)
 from src.services.user_service import (
+    RELATION_KEYS,
     ProfileWriteError,
     UserService,
     get_user_service,
     write_profile_payload,
+    stored_money_row,
+    ProfileValuesRejected,
+    ValidationEngineUnavailable,
+    check_profile_values,
 )
 from src.utils import get_google_id_token
-from src.mappers import map_flat_to_rules_engine_payload
+from src.services.form_context import profile_tree
 from src.services.wizard_rules import evaluate, evaluation_payload
 from src.tasks.cleanup import run_background_gcs_cleanup
 from src.gcs import get_gcs_client
@@ -38,7 +49,7 @@ def _delete_gcs_files_sync(files: list[tuple[str, str]]):
 
 logger = logging.getLogger(__name__)
 
-ENDPOINT_RULES_ENGINE = os.environ.get("ENDPOINT_RULES_ENGINE", "http://rules-engine:8080")
+ENDPOINT_VALIDATION_ENGINE = os.environ.get("ENDPOINT_VALIDATION_ENGINE", "http://validation-engine:8080")
 
 router = APIRouter(tags=["user"])
 
@@ -69,10 +80,10 @@ def get_profile(
 
     user_data = {c.name: getattr(db_user, c.name) for c in db_user.__table__.columns}
     user_data["associated_persons"] = [
-        AssociatedPersonSchema.model_validate(person).model_dump(mode="json") for person in db_user.associated_persons
+        AssociatedPersonsCreate.model_validate(person).model_dump(mode="json") for person in db_user.associated_persons
     ]
     user_data["income_entries"] = [
-        IncomeEntrySchema.model_validate(row).model_dump(mode="json") for row in db_user.income_entries
+        stored_money_row(IncomeEntriesCreate, row) for row in db_user.income_entries
     ]
 
     return user_data
@@ -80,25 +91,40 @@ def get_profile(
 
 @router.get("/validate")
 def validate_user_data(current_user: AuthUser = Depends(require_authenticated_user)):
-    # TODO: fetch all the information related to the form and validate via rule engine
+    # TODO: fetch all the information related to the form and validate via validation engine
     return {"status": "work in progress"}
 
 
 @router.post("/profile")
 def update_user_profile(
-    payload: UserProfileValidationSchema,
+    payload: UsersUpdateWithRelations,
+    validate_entire_form: bool | None = Query(None),
     current_user: AuthUser = Depends(require_authenticated_user),
     db: Session = Depends(get_db),
 ):
     """
-    Update user profile data after validation by the rules engine
+    Update user profile data after validation by the validation engine
     """
     db_user = db.query(DbUser).filter(DbUser.phone_number == current_user.user_name).first()
     if not db_user:
         raise HTTPException(status_code=404, detail="User profile not found")
 
-    # Persist incoming fields to database first (decoupled draft)
     logger.info(f"[DEBUG] update_user_profile payload: {payload.model_dump(exclude_unset=True)}")
+    headers = {}
+    token = get_google_id_token(ENDPOINT_VALIDATION_ENGINE)
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+
+    try:
+        check_profile_values(
+            payload.model_dump(exclude_unset=True, exclude=RELATION_KEYS),
+            [person.model_dump(exclude_unset=True) for person in payload.associated_persons or []],
+        )
+    except ProfileValuesRejected as exc:
+        return JSONResponse(status_code=422, content=exc.body)
+    except ValidationEngineUnavailable as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
     try:
         write_profile_payload(db, db_user, payload)
     except ProfileWriteError as exc:
@@ -109,18 +135,15 @@ def update_user_profile(
     )
     db.commit()
 
-    # Construct payload for Rules Engine from updated DB user
-    rules_engine_payload = map_flat_to_rules_engine_payload(db_user)
+    validation_engine_payload = {
+        "form_type": "antrag_grundsicherung_im_alter",
+        "form_content": profile_tree(db_user),
+    }
 
-    validate_url = f"{ENDPOINT_RULES_ENGINE}/validate-form"
+    validate_url = f"{ENDPOINT_VALIDATION_ENGINE}/validate-form"
     params = {}
-    if payload.validate_entire_form is not None:
-        params["validate_entire_form"] = payload.validate_entire_form
-
-    headers = {}
-    token = get_google_id_token(ENDPOINT_RULES_ENGINE)
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
+    if validate_entire_form is not None:
+        params["validate_entire_form"] = validate_entire_form
 
     response = None
     wizard_data = {}
@@ -129,7 +152,7 @@ def update_user_profile(
         # Perform downstream calls concurrently to minimize latency
         with ThreadPoolExecutor(max_workers=2) as executor:
             future_validate = executor.submit(
-                requests.post, validate_url, json=rules_engine_payload, params=params, headers=headers, timeout=10
+                requests.post, validate_url, json=validation_engine_payload, params=params, headers=headers, timeout=10
             )
             future_evaluate = executor.submit(evaluate, evaluation_payload(db_user))
 
@@ -140,7 +163,7 @@ def update_user_profile(
             try:
                 wizard_data = future_evaluate.result() or {}
             except Exception as eval_err:
-                logger.warning(f"Failed to fetch wizard evaluation from rules engine: {eval_err}")
+                logger.warning(f"Failed to fetch wizard evaluation from validation engine: {eval_err}")
 
         # Coerce wizard_data mock structures inside unit tests
         if not isinstance(wizard_data, dict):
@@ -148,13 +171,13 @@ def update_user_profile(
 
         # Downstream authentication check
         if response.status_code in (401, 403):
-            logger.error(f"Middleware failed to authenticate with Rules Engine: {response.status_code}")
+            logger.error(f"Middleware failed to authenticate with Validation Engine: {response.status_code}")
             raise HTTPException(status_code=502, detail="Upstream service authentication failure.")
 
         # Handle validation errors
         if response.status_code == 422:
             response_data = response.json()
-            if payload.validate_entire_form:
+            if validate_entire_form:
                 return JSONResponse(
                     status_code=422, content={**response_data, "wizard_evaluation": wizard_data or None}
                 )
@@ -180,17 +203,19 @@ def update_user_profile(
             "form_content": response_data.get("form_content"),
             "total_required_fields": response_data.get("total_required_fields"),
             "is_submittable": response_data.get("is_submittable", False),
+            "missing_fields": response_data.get("missing_fields", []),
+            "unmapped_fields": response_data.get("unmapped_fields", []),
         }
         return JSONResponse(status_code=200, content=combined_response)
 
     except requests.exceptions.Timeout as e:
-        logger.error(f"Gateway Timeout calling rules engine: {str(e)}", exc_info=True)
+        logger.error(f"Gateway Timeout calling validation engine: {str(e)}", exc_info=True)
         raise HTTPException(status_code=504, detail="Gateway Timeout: Could not reach upstream service.")
     except requests.exceptions.HTTPError as e:
-        logger.error(f"HTTP error from rules engine: {str(e)}", exc_info=True)
+        logger.error(f"HTTP error from validation engine: {str(e)}", exc_info=True)
         raise HTTPException(status_code=502, detail="Upstream service returned an error.")
     except requests.exceptions.RequestException as e:
-        logger.error(f"Failed to call rules engine: {str(e)}", exc_info=True)
+        logger.error(f"Failed to call validation engine: {str(e)}", exc_info=True)
         raise HTTPException(status_code=504, detail="Gateway Timeout: Could not reach upstream service.")
 
 

@@ -1,43 +1,105 @@
+import os
 import uuid
 import logging
-from typing import Any, Mapping, Optional
+from typing import Any, Mapping, Optional, Sequence
 from google.cloud import storage
 
+import requests
 from fastapi import HTTPException, Depends
+from fastapi.encoders import jsonable_encoder
 from sqlalchemy.orm import Session, object_session
 
 from src.models import (
     AssetEntries,
+    AssetEntriesCreate,
     AssociatedPersons,
+    AssociatedPersonsCreate,
     BenefitClaimEntries,
+    BenefitClaimEntriesCreate,
     ExpenseEntries,
+    ExpenseEntriesCreate,
     IncomeEntries,
+    IncomeEntriesCreate,
     Users as DbUser,
     UserApplications,
     UserDocuments,
     DocumentStatusType,
     UploadedFiles,
+    UsersUpdateWithRelations,
 )
 from pydantic import BaseModel, ValidationError
 
-from src.schemas import (
-    AssetEntrySchema,
-    AssociatedPersonSchema,
-    BenefitClaimEntrySchema,
-    ExpenseEntrySchema,
-    IncomeEntrySchema,
-    UserProfileValidationSchema,
-)
 from src.db import get_db
 from src.services.berlin_districts import sync_berlin_district
+from src.utils import get_google_id_token
 
 logger = logging.getLogger(__name__)
+
+
+ENDPOINT_VALIDATION_ENGINE = os.environ.get("ENDPOINT_VALIDATION_ENGINE", "http://validation-engine:8080")
 
 
 class ProfileWriteError(Exception):
     """A payload the caller sent is not writable. Every route translates this into its own
     idiom (tool-error dict, HTTP 422, DemoSeedError) so one bad payload cannot mean three
     different things depending on which endpoint received it."""
+
+
+class ProfileValuesRejected(ProfileWriteError):
+    """The validation engine rejected values; `body` is its 422 response, field by field."""
+
+    def __init__(self, body: dict):
+        errors = body.get("validation_errors") or {}
+        messages = [f"{field}: {error['message']}" for field, items in errors.items() for error in items]
+        super().__init__("; ".join(messages) or "Invalid values")
+        self.body = body
+
+
+class ValidationEngineUnavailable(Exception):
+    """The validation engine could not check the values, so nothing may be written."""
+
+    def __init__(self, status_code: int, detail: str):
+        super().__init__(detail)
+        self.status_code = status_code
+        self.detail = detail
+
+
+def check_profile_values(columns: Mapping[str, Any], people: Sequence[Mapping[str, Any]] = ()) -> None:
+    """Every write checks its values with the validation engine before anything is stored: the user's
+    columns, and each person's. Raises ProfileValuesRejected or ValidationEngineUnavailable."""
+    errors = _rejected_values(columns)
+    for index, person in enumerate(people):
+        errors |= {f"associated_persons.{index}.{name}": items for name, items in _rejected_values(person).items()}
+    if errors:
+        raise ProfileValuesRejected({"detail": "Validation failed", "validation_errors": errors})
+
+
+def _rejected_values(fields: Mapping[str, Any]) -> dict[str, list]:
+    if not fields:
+        return {}
+    headers = {}
+    token = get_google_id_token(ENDPOINT_VALIDATION_ENGINE)
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    try:
+        response = requests.post(
+            f"{ENDPOINT_VALIDATION_ENGINE}/validate-fields",
+            json={"fields": jsonable_encoder(fields)},
+            headers=headers,
+            timeout=10,
+        )
+    except requests.exceptions.RequestException as e:
+        logger.error(f"Failed to call validation engine: {str(e)}", exc_info=True)
+        raise ValidationEngineUnavailable(504, "Gateway Timeout: Could not reach upstream service.") from e
+    if response.status_code in (401, 403):
+        logger.error(f"Middleware failed to authenticate with Validation Engine: {response.status_code}")
+        raise ValidationEngineUnavailable(502, "Upstream service authentication failure.")
+    if response.status_code == 422:
+        return response.json().get("validation_errors") or {}
+    if response.status_code >= 400:
+        logger.error(f"Validation engine failed to check profile values: {response.status_code}")
+        raise ValidationEngineUnavailable(502, "Upstream service returned an error.")
+    return {}
 
 
 def _collection_writer(model: type, schema: type[BaseModel], attr: str):
@@ -127,20 +189,29 @@ def _money_grid_writer(model: type, schema: type[BaseModel], attr: str, type_fie
 
 
 RELATION_WRITERS = {
-    "associated_persons": _collection_writer(AssociatedPersons, AssociatedPersonSchema, "associated_persons"),
-    "income_entries": _money_grid_writer(IncomeEntries, IncomeEntrySchema, "income_entries", "income_type"),
-    "expense_entries": _money_grid_writer(ExpenseEntries, ExpenseEntrySchema, "expense_entries", "expense_type"),
-    "asset_entries": _money_grid_writer(AssetEntries, AssetEntrySchema, "asset_entries", "asset_type"),
-    "benefit_claim_entries": _money_grid_writer(BenefitClaimEntries, BenefitClaimEntrySchema, "benefit_claim_entries"),
+    "associated_persons": _collection_writer(AssociatedPersons, AssociatedPersonsCreate, "associated_persons"),
+    "income_entries": _money_grid_writer(IncomeEntries, IncomeEntriesCreate, "income_entries", "income_type"),
+    "expense_entries": _money_grid_writer(ExpenseEntries, ExpenseEntriesCreate, "expense_entries", "expense_type"),
+    "asset_entries": _money_grid_writer(AssetEntries, AssetEntriesCreate, "asset_entries", "asset_type"),
+    "benefit_claim_entries": _money_grid_writer(BenefitClaimEntries, BenefitClaimEntriesCreate, "benefit_claim_entries"),
 }
 RELATION_KEYS = frozenset(RELATION_WRITERS)
 RELATION_WRITE_ORDER = tuple(RELATION_WRITERS)
 
 _MERGEABLE_MONEY_GRIDS: dict[str, tuple[type[BaseModel], str]] = {
-    "income_entries": (IncomeEntrySchema, "income_type"),
-    "expense_entries": (ExpenseEntrySchema, "expense_type"),
-    "asset_entries": (AssetEntrySchema, "asset_type"),
+    "income_entries": (IncomeEntriesCreate, "income_type"),
+    "expense_entries": (ExpenseEntriesCreate, "expense_type"),
+    "asset_entries": (AssetEntriesCreate, "asset_type"),
 }
+
+
+def stored_money_row(schema: type[BaseModel], row: Any) -> dict:
+    """A stored money row in the shape a write sends it, naming its person by `sort_order`,
+    which the row itself does not hold."""
+    return {
+        **schema.model_validate(row).model_dump(mode="json"),
+        "person_sort_order": row.person.sort_order if row.person is not None else None,
+    }
 
 
 def _reconcile_money_grid_items(user_row: DbUser, key: str, items: object) -> object:
@@ -151,12 +222,13 @@ def _reconcile_money_grid_items(user_row: DbUser, key: str, items: object) -> ob
 
     merged: dict[tuple, dict] = {}
     for row in getattr(user_row, key):
-        dumped = schema.model_validate(row).model_dump(mode="json")
+        dumped = stored_money_row(schema, row)
         merged[(dumped["person_sort_order"], dumped[type_field])] = dumped
 
     for item in items:
         try:
-            validated = schema.model_validate(item)
+            # SQLModel's model_validate copies an instance with every field marked as set, which exclude_unset relies on
+            validated = item if isinstance(item, schema) else schema.model_validate(item)
         except ValidationError:
             return items
         dumped = validated.model_dump(mode="json")
@@ -191,11 +263,11 @@ def apply_profile_key(user_row: DbUser, key: str, value: object) -> bool:
 DISTRICT_SYNC_FIELDS = frozenset({"street", "house_number", "zip_code", "city"})
 
 
-def write_profile_payload(db: Session, user_row: DbUser, payload: UserProfileValidationSchema) -> None:
+def write_profile_payload(db: Session, user_row: DbUser, payload: UsersUpdateWithRelations) -> None:
     """Writes the fields a validated profile payload sets, the same way for POST /profile and
     for chat cards. Raises ProfileWriteError on bad input; the caller commits."""
     address_changed = False
-    for key, value in ordered_profile_items(payload.model_dump(exclude_unset=True, exclude={"validate_entire_form"})):
+    for key, value in ordered_profile_items(payload.model_dump(exclude_unset=True)):
         if key in RELATION_KEYS:
             # Already validated by the request schema, so hand over the model
             # instances rather than round-tripping the dumped dicts.

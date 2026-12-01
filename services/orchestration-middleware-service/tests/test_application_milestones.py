@@ -1,5 +1,5 @@
 import uuid
-from unittest.mock import MagicMock, AsyncMock
+from unittest.mock import MagicMock, AsyncMock, patch
 import pytest
 from beyondforms.auth import User as AuthUser, get_current_user, require_authenticated_user
 from fastapi.testclient import TestClient
@@ -31,7 +31,9 @@ def override_dependencies(mock_db):
     app.state.http_client = MagicMock()
     app.state.http_client.post = AsyncMock()
 
-    yield
+    # the engine's answer is mocked, so the profile it would get does not matter
+    with patch("src.routes.application.profile_tree", return_value={}):
+        yield
     app.dependency_overrides.clear()
 
 

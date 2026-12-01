@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from beyondforms.auth import User as AuthUser, get_current_user, require_authenticated_user
 from src.routes.llm import update_user_data, get_user_data, get_conversation_service
-from src.services.user_service import get_user_service, write_profile_payload
+from src.services.user_service import ProfileValuesRejected, get_user_service, write_profile_payload
 from src.services.conversation_service import ConversationService
 from src.models import Users as DbUser, GenderType
 from src.db import get_db
@@ -442,16 +442,28 @@ def test_chat_stream_reports_failed_llm_call(mock_completion, mock_conv_service,
 
 
 @pytest.fixture(autouse=True)
-def rules_engine():
-    """The rules engine's next step; unreachable unless a test says otherwise."""
+def validation_engine():
+    """The validation engine's next step; unreachable unless a test says otherwise."""
     with patch("src.routes.llm.evaluate", return_value=None) as evaluate:
         yield evaluate
 
 
+@pytest.fixture(autouse=True)
+def profile_values():
+    """The validation engine's check of the values a write sends; accepts them unless a test says otherwise."""
+    with patch("src.routes.llm.check_profile_values") as check:
+        yield check
+
+
+_IBAN_REJECTED = ProfileValuesRejected(
+    {"validation_errors": {"iban": [{"field_path": "iban", "message": "Invalid IBAN", "type": "iban_invalid_checksum"}]}}
+)
+
+
 @pytest.fixture
-def profile_row(rules_engine):
+def profile_row(validation_engine):
     row = DbUser()
-    rules_engine.return_value = {"next_step": "step_applicant_name"}
+    validation_engine.return_value = {"next_step": "step_applicant_name"}
     with patch("src.routes.llm._load_user_row", return_value=row):
         yield row
 
@@ -543,9 +555,9 @@ def test_chat_stream_offers_no_card_without_a_profile(mock_completion, mock_conv
 )
 @patch("src.routes.llm.acompletion", new_callable=AsyncMock)
 def test_chat_stream_offers_no_card_when_the_rules_have_none(
-    mock_completion, evaluation, mock_conv_service, mock_conv, profile_row, rules_engine
+    mock_completion, evaluation, mock_conv_service, mock_conv, profile_row, validation_engine
 ):
-    rules_engine.return_value = evaluation
+    validation_engine.return_value = evaluation
     mock_completion.return_value = _text_stream("Hallo!")
 
     client.post("/chat/stream", json=_run_input("Hallo"))
@@ -555,9 +567,9 @@ def test_chat_stream_offers_no_card_when_the_rules_have_none(
 
 @patch("src.routes.llm.acompletion", new_callable=AsyncMock)
 def test_chat_stream_tells_the_model_when_the_application_is_complete(
-    mock_completion, mock_conv_service, mock_conv, profile_row, rules_engine
+    mock_completion, mock_conv_service, mock_conv, profile_row, validation_engine
 ):
-    rules_engine.return_value = {"next_step": "END"}
+    validation_engine.return_value = {"next_step": "END"}
     mock_completion.return_value = _text_stream("Alles ist ausgefüllt.")
 
     client.post("/chat/stream", json=_run_input("Weiter"))
@@ -674,10 +686,10 @@ _OPEN_CARD_CONTEXT = [
 @patch("src.routes.llm.write_profile_payload", wraps=write_profile_payload)
 @patch("src.routes.llm.acompletion", new_callable=AsyncMock)
 def test_chat_stream_saves_a_card_answer_and_continues(
-    mock_completion, mock_write, mock_conv_service, mock_conv, profile_row, rules_engine
+    mock_completion, mock_write, mock_conv_service, mock_conv, profile_row, validation_engine
 ):
     mock_conv_service.get_conversation_context.return_value = _OPEN_CARD_CONTEXT
-    rules_engine.return_value = {"next_step": "step_applicant_dob"}
+    validation_engine.return_value = {"next_step": "step_applicant_dob"}
     mock_completion.return_value = _text_stream("Danke, Anna.")
 
     response = client.post(
@@ -700,7 +712,24 @@ def test_chat_stream_saves_a_card_answer_and_continues(
 
 
 @patch("src.routes.llm.acompletion", new_callable=AsyncMock)
-def test_chat_stream_offers_an_answered_card_again_while_the_rules_engine_stops_there(
+def test_chat_stream_rejects_a_card_answer_the_validation_engine_rejects(
+    mock_completion, mock_conv_service, mock_conv, profile_row, profile_values
+):
+    mock_conv_service.get_conversation_context.return_value = _OPEN_CARD_CONTEXT
+    profile_values.side_effect = _IBAN_REJECTED
+
+    response = client.post(
+        "/chat/stream", json=_card_answer_input("call_open", {"first_name": "Anna", "last_name": "Klar"})
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "iban: Invalid IBAN"
+    assert profile_row.first_name is None
+    mock_completion.assert_not_called()
+
+
+@patch("src.routes.llm.acompletion", new_callable=AsyncMock)
+def test_chat_stream_offers_an_answered_card_again_while_the_validation_engine_stops_there(
     mock_completion, mock_conv_service, mock_conv, profile_row
 ):
     mock_conv_service.get_conversation_context.return_value = [
@@ -760,7 +789,7 @@ async def test_update_user_data_updates_users_table(mock_db):
         user_id="test-auth-id", user_name="1234567890", session_id="test-session-id", is_authenticated=True
     )
 
-    result = await update_user_data({"phone_number": "0987654321"}, current_user, mock_db, mock_user_service)
+    result = await update_user_data({"email": "anna@example.org"}, current_user, mock_db, mock_user_service)
 
     assert result["status"] == "success"
     mock_db.commit.assert_called_once()
@@ -782,6 +811,23 @@ async def test_update_user_data_unknown_field(mock_db):
 
 
 @pytest.mark.asyncio
+async def test_update_user_data_stores_nothing_the_validation_engine_rejects(mock_db, profile_values):
+    profile_values.side_effect = _IBAN_REJECTED
+    mock_user_service = MagicMock()
+    mock_user_service.get_internal_user_id.return_value = uuid.uuid4()
+    mock_db.get.return_value = MagicMock(spec=DbUser)
+    current_user = AuthUser(
+        user_id="test-auth-id", user_name="1234567890", session_id="test-session-id", is_authenticated=True
+    )
+
+    result = await update_user_data({"iban": "DE89370400440532013001"}, current_user, mock_db, mock_user_service)
+
+    assert result == {"error": "iban: Invalid IBAN"}
+    profile_values.assert_called_once_with({"iban": "DE89370400440532013001"}, [])
+    mock_db.commit.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_update_user_data_db_error_rollback(mock_db):
     mock_user_service = MagicMock()
     mock_user_service.get_internal_user_id.return_value = uuid.uuid4()
@@ -795,7 +841,7 @@ async def test_update_user_data_db_error_rollback(mock_db):
         user_id="test-auth-id", user_name="1234567890", session_id="test-session-id", is_authenticated=True
     )
 
-    result = await update_user_data({"phone_number": "0987654321"}, current_user, mock_db, mock_user_service)
+    result = await update_user_data({"email": "anna@example.org"}, current_user, mock_db, mock_user_service)
 
     assert result == {"error": "Database error during user data update."}
     mock_db.rollback.assert_called()

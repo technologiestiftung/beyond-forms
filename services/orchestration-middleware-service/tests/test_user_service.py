@@ -1,7 +1,21 @@
+import decimal
 import uuid
-from unittest.mock import MagicMock
-from src.models import UserDocuments, UploadedFiles, DocumentStatusType, UserApplications
-from src.services.user_service import UserService
+from unittest.mock import MagicMock, patch
+
+import pytest
+from src.models import (
+    AssociatedPersons,
+    AssociationType,
+    IncomeEntries,
+    IncomeType,
+    Users,
+    UsersUpdateWithRelations,
+    UserDocuments,
+    UploadedFiles,
+    DocumentStatusType,
+    UserApplications,
+)
+from src.services.user_service import ProfileValuesRejected, UserService, check_profile_values, write_profile_payload
 
 
 def test_cleanup_missing_gcs_files():
@@ -77,3 +91,44 @@ def test_get_or_create_user_application_creates_with_the_requested_form_type():
     assert created.form_type == "antrag_grundsicherung_im_alter"
     assert created.application_id == application_id
     db.flush.assert_called_once()
+
+
+def test_an_applicant_income_write_keeps_the_partners_row_of_the_same_type():
+    partner = AssociatedPersons(association_type=AssociationType.SPOUSE, sort_order=0)
+    user = Users(
+        associated_persons=[partner],
+        income_entries=[
+            IncomeEntries(income_type=IncomeType.OLD_AGE_PENSION, monthly_amount=decimal.Decimal("500")),
+            IncomeEntries(
+                income_type=IncomeType.OLD_AGE_PENSION,
+                monthly_amount=decimal.Decimal("300"),
+                awarding_office="DRV Bund",
+                person=partner,
+            ),
+        ],
+    )
+    payload = UsersUpdateWithRelations.model_validate(
+        {"income_entries": [{"income_type": "Old-Age Pension", "monthly_amount": 650}]}
+    )
+
+    write_profile_payload(MagicMock(), user, payload)
+
+    rows = {(row.person is partner, row.monthly_amount, row.awarding_office) for row in user.income_entries}
+    assert rows == {(False, 650, None), (True, 300, "DRV Bund")}
+
+
+def _engine_answer(status_code, validation_errors=None):
+    return MagicMock(status_code=status_code, json=MagicMock(return_value={"validation_errors": validation_errors}))
+
+
+def test_check_profile_values_names_the_person_whose_value_is_rejected():
+    rejected = {"date_of_birth": [{"field_path": "date_of_birth", "message": "Date should be in the past"}]}
+    with patch("requests.post", side_effect=[_engine_answer(200), _engine_answer(422, rejected)]) as post:
+        with pytest.raises(ProfileValuesRejected) as raised:
+            check_profile_values({"first_name": "Helmut"}, [{"date_of_birth": "2999-01-01"}])
+
+    assert raised.value.body["validation_errors"] == {"associated_persons.0.date_of_birth": rejected["date_of_birth"]}
+    assert [call.kwargs["json"] for call in post.call_args_list] == [
+        {"fields": {"first_name": "Helmut"}},
+        {"fields": {"date_of_birth": "2999-01-01"}},
+    ]

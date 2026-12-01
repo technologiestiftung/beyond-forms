@@ -6,7 +6,7 @@ fails the image build rather than surfacing as a confusing 500 at seed time.
 
 The valuable assertion here is the `raw_data` check: it goes through the exact same
 registry lookup and strict validation that `validate_document_verified_fields` uses in
-the rules engine, so a fixture that passes here also survives a real user re-verifying
+the validation engine, so a fixture that passes here also survives a real user re-verifying
 the document through the UI.
 """
 
@@ -20,8 +20,7 @@ from beyondforms.auth import is_test_account
 from beyondforms.document_schemas.document_registry import document_registry
 from beyondforms.document_schemas.validation import validate_strict
 from src.constants import SLOT_ID_TO_DIS_TYPE
-from src.models import Users
-from src.schemas import UserInformationUpdateSchema
+from src.models import Users, UsersUpdate
 from src.services.demo_seed_service import PROTECTED_COLUMNS
 from src.services.user_service import RELATION_KEYS
 
@@ -104,16 +103,16 @@ def test_profile_does_not_touch_protected_columns(persona):
 
 def test_profile_enum_and_date_values_are_valid(persona):
     """
-    Coerces the profile through `UserInformationUpdateSchema`, which types the enum
-    columns as the real Python enums — so `"male"` instead of `"Male"` fails loudly here
-    rather than at seed time. The schema does not cover every column (that is a filed
-    gap), hence the separate column-name check above.
+    Coerces the profile through `UsersUpdate`, which types the enum columns as the real
+    Python enums — so `"male"` instead of `"Male"` fails loudly here rather than at seed
+    time. It leaves out the columns the API never writes, hence the separate column-name
+    check above.
     """
     data, _ = persona
-    known = set(UserInformationUpdateSchema.model_fields)
+    known = set(UsersUpdate.model_fields)
     subset = {k: v for k, v in data["profile"].items() if k in known}
     try:
-        UserInformationUpdateSchema(**subset)
+        UsersUpdate(**subset)
     except ValidationError as exc:
         pytest.fail(f"{data['slug']}: invalid profile values:\n{exc}")
 

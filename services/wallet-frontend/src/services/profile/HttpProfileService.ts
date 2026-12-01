@@ -75,16 +75,20 @@ export class HttpProfileService implements IProfileService {
 					unknown
 				>);
 
-		if (validateEntireForm !== undefined) {
-			payload.validate_entire_form = validateEntireForm;
-		}
+		const query =
+			validateEntireForm === undefined
+				? ""
+				: `?validate_entire_form=${validateEntireForm}`;
 
-		const response = await authenticatedFetch(`${env.VITE_API_URL}/profile`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(payload),
-			credentials: "include",
-		});
+		const response = await authenticatedFetch(
+			`${env.VITE_API_URL}/profile${query}`,
+			{
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(payload),
+				credentials: "include",
+			},
+		);
 
 		if (!response.ok) {
 			if (response.status === 422) {
@@ -126,14 +130,15 @@ export class HttpProfileService implements IProfileService {
 		const parsed = DraftProfileUpdatePayloadSchema.parse(sanitized);
 		const payload = toSnakeCase(parsed) as Record<string, unknown>;
 
-		payload.validate_entire_form = false;
-
-		const response = await authenticatedFetch(`${env.VITE_API_URL}/profile`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(payload),
-			credentials: "include",
-		});
+		const response = await authenticatedFetch(
+			`${env.VITE_API_URL}/profile?validate_entire_form=false`,
+			{
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(payload),
+				credentials: "include",
+			},
+		);
 
 		if (!response.ok) {
 			if (response.status === 422) {

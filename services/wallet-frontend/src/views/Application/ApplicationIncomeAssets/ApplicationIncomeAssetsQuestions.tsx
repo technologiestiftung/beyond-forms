@@ -75,7 +75,9 @@ export const ApplicationIncomeAssetsQuestions: React.FC = () => {
 	// Q2: Previous benefits
 	const [hasReceivedPreviousBenefits, setHasReceivedPreviousBenefits] =
 		useState<boolean | null>(null);
-	const [previousBenefitsPeriod, setPreviousBenefitsPeriod] =
+	const [previousBenefitsStartDate, setPreviousBenefitsStartDate] =
+		useState<string>("");
+	const [previousBenefitsEndDate, setPreviousBenefitsEndDate] =
 		useState<string>("");
 	const [previousBenefitsAuthority, setPreviousBenefitsAuthority] =
 		useState<string>("");
@@ -188,7 +190,8 @@ export const ApplicationIncomeAssetsQuestions: React.FC = () => {
 			setHasReceivedPreviousBenefits(
 				personal.hasReceivedPreviousBenefits ?? null,
 			);
-			setPreviousBenefitsPeriod(personal.previousBenefitsPeriod || "");
+			setPreviousBenefitsStartDate(personal.previousBenefitsStartDate || "");
+			setPreviousBenefitsEndDate(personal.previousBenefitsEndDate || "");
 			setPreviousBenefitsAuthority(personal.previousBenefitsAuthority || "");
 			setPreviousBenefitsRefNo(personal.previousBenefitsRefNo || "");
 		};
@@ -358,7 +361,8 @@ export const ApplicationIncomeAssetsQuestions: React.FC = () => {
 			"personalData",
 			{
 				hasReceivedPreviousBenefits: received,
-				previousBenefitsPeriod: received ? previousBenefitsPeriod : null,
+				previousBenefitsStartDate: received ? previousBenefitsStartDate : null,
+				previousBenefitsEndDate: received ? previousBenefitsEndDate : null,
 				previousBenefitsAuthority: received ? previousBenefitsAuthority : null,
 				previousBenefitsRefNo: received ? previousBenefitsRefNo : null,
 			},
@@ -608,8 +612,10 @@ export const ApplicationIncomeAssetsQuestions: React.FC = () => {
 					<PreviousBenefitsStep
 						hasReceivedPreviousBenefits={hasReceivedPreviousBenefits}
 						setHasReceivedPreviousBenefits={setHasReceivedPreviousBenefits}
-						previousBenefitsPeriod={previousBenefitsPeriod}
-						setPreviousBenefitsPeriod={setPreviousBenefitsPeriod}
+						previousBenefitsStartDate={previousBenefitsStartDate}
+						setPreviousBenefitsStartDate={setPreviousBenefitsStartDate}
+						previousBenefitsEndDate={previousBenefitsEndDate}
+						setPreviousBenefitsEndDate={setPreviousBenefitsEndDate}
 						previousBenefitsAuthority={previousBenefitsAuthority}
 						setPreviousBenefitsAuthority={setPreviousBenefitsAuthority}
 						previousBenefitsRefNo={previousBenefitsRefNo}

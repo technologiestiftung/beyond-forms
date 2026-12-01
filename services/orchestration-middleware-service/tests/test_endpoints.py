@@ -1,3 +1,4 @@
+import datetime
 import io
 import uuid
 from unittest.mock import MagicMock, patch, AsyncMock
@@ -8,7 +9,16 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from src.db import get_db
 from src.main import app
-from src.models import IncomeEntries, UploadedFiles, UserDocuments, Users as DbUser, IncomeType, AssetType
+from src.models import (
+    AssociatedPersons,
+    AssociationType,
+    IncomeEntries,
+    UploadedFiles,
+    UserDocuments,
+    Users as DbUser,
+    IncomeType,
+    AssetType,
+)
 from src.services.user_service import UserService, get_user_service
 
 client = TestClient(app)
@@ -44,6 +54,23 @@ def override_dependencies(mock_db, mock_user_service):
     app.dependency_overrides[get_user_service] = lambda: mock_user_service
     yield
     app.dependency_overrides.clear()
+
+
+@patch("src.routes.user.run_background_gcs_cleanup")
+def test_get_profile_names_the_person_of_each_income_row(mock_cleanup, mock_db):
+    partner = AssociatedPersons(association_type=AssociationType.SPOUSE, sort_order=0)
+    mock_db.query.return_value.filter.return_value.first.return_value = DbUser(
+        id=uuid.uuid4(),
+        associated_persons=[partner],
+        income_entries=[
+            IncomeEntries(income_type=IncomeType.OLD_AGE_PENSION, monthly_amount=500),
+            IncomeEntries(income_type=IncomeType.OLD_AGE_PENSION, monthly_amount=300, person=partner),
+        ],
+    )
+
+    rows = client.get("/profile").json()["income_entries"]
+
+    assert [(row["person_sort_order"], row["monthly_amount"]) for row in rows] == [(None, "500"), (0, "300")]
 
 
 @patch("src.routes.user.run_background_gcs_cleanup")
@@ -93,7 +120,7 @@ def test_get_profile_not_found(mock_cleanup, mock_db):
 
 @patch("requests.post")
 def test_update_profile_success(mock_post, mock_db):
-    # Setup mock for rules engine response
+    # Setup mock for validation engine response
     mock_response = MagicMock()
     mock_response.status_code = 200
     mock_response.json.return_value = {"status": "success", "message": "Validation successful"}
@@ -123,14 +150,19 @@ def test_update_profile_persists_wizard_fields(mock_post, mock_db):
 
     payload = {
         "previous_benefits_authority": "Sozialamt Mitte",
-        "previous_benefits_period": "01/2023 - 12/2024",
+        "previous_benefits_start_date": "2023-01-01",
+        "previous_benefits_end_date": "2024-12-31",
         "previous_benefits_ref_no": "GS-4711",
         "has_inpatient_facility_accommodation": True,
     }
     response = client.post("/profile", json=payload)
 
     assert response.status_code == 200
-    assert {key: getattr(mock_user, key) for key in payload} == payload
+    assert {key: getattr(mock_user, key) for key in payload} == {
+        **payload,
+        "previous_benefits_start_date": datetime.date(2023, 1, 1),
+        "previous_benefits_end_date": datetime.date(2024, 12, 31),
+    }
 
 
 @patch("requests.post")
@@ -164,6 +196,10 @@ def test_update_profile_all_fields_success(mock_post, mock_db):
         "has_disability_id": True,
         "has_costly_medical_nutrition": False,
     }
+    # a real commit flushes the new rows, which gives them their user_id
+    mock_db.commit.side_effect = lambda: [
+        setattr(row, "user_id", mock_user.id) for row in (*mock_user.income_entries, *mock_user.asset_entries)
+    ]
     response = client.post("/profile", json=payload)
 
     assert response.status_code == 200
@@ -350,13 +386,13 @@ def test_update_profile_validate_entire_form(mock_post, mock_db):
     mock_user = DbUser(id=uuid.uuid4(), phone_number="1234567890")
     mock_db.query.return_value.filter.return_value.first.return_value = mock_user
 
-    payload = {"first_name": "Sandor", "last_name": "Miller", "validate_entire_form": True}
-    response = client.post("/profile", json=payload)
+    payload = {"first_name": "Sandor", "last_name": "Miller"}
+    response = client.post("/profile?validate_entire_form=true", json=payload)
 
     assert response.status_code == 200
     assert response.json()["validation_status"] == "valid"
 
-    # Verify rules engine call params had validate_entire_form=True
+    # Verify validation engine call params had validate_entire_form=True
     assert mock_post.call_count >= 1
     validate_call = next((call for call in mock_post.call_args_list if "/validate-form" in call[0][0]), None)
     assert validate_call is not None, "validate-form endpoint was not called"

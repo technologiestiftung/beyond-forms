@@ -651,7 +651,7 @@
         "applicant_accommodation.applicant_tenancy_status",
         "applicant_accommodation.applicant_landlord_name"
       ],
-      // the rules engine skips tenancy and landlord for a free right of residence
+      // the validation engine skips tenancy and landlord for a free right of residence
       "columns": [
         {
           "column": "tenancy_status",
@@ -902,7 +902,7 @@
       ],
       "columns": [
         {
-          "column": "previous_benefits_period",
+          "column": "previous_benefits_end_date",
           "field": "applicant_information.applicant_previous_benefits_end"
         },
         {

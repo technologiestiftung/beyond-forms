@@ -31,8 +31,8 @@ from src.models import (
     IncomeEntries,
     MaritalStatusType,
     Users,
+    UsersUpdateWithRelations,
 )
-from src.schemas import UserInformationUpdateSchema, UserProfileValidationSchema
 
 
 @pytest.fixture
@@ -874,22 +874,15 @@ def test_validator_builds_its_context_from_this_service():
     assert set(expected) <= set(context), f"validator is missing derived keys: {sorted(set(expected) - set(context))}"
 
 
-@pytest.mark.parametrize(
-    "schema, ignored",
-    [
-        (UserInformationUpdateSchema, set()),
-        (UserProfileValidationSchema, {"validate_entire_form"}),
-    ],
-)
-def test_write_schemas_only_accept_writable_user_fields(schema, ignored):
-    """Both schemas feed a `setattr` loop over a `users` row. A field that is neither a
-    column nor a relationship is accepted, assigned to a plain Python attribute, and
-    discarded at commit — the caller gets a 200 and their answer is gone."""
+def test_the_profile_write_only_accepts_writable_user_fields():
+    """It feeds a `setattr` loop over a `users` row. A field that is neither a column nor a
+    relationship is accepted, assigned to a plain Python attribute, and discarded at commit —
+    the caller gets a 200 and their answer is gone."""
     writable = {column.name for column in Users.__table__.columns} | {
         relationship.key for relationship in Users.__mapper__.relationships
     }
-    offered = set(schema.model_fields) - ignored
-    assert not offered - writable, f"{schema.__name__} accepts non-persistable fields: {sorted(offered - writable)}"
+    offered = set(UsersUpdateWithRelations.model_fields)
+    assert not offered - writable, f"accepts non-persistable fields: {sorted(offered - writable)}"
 
 
 def _money_rows(person_id=None):
@@ -917,30 +910,6 @@ def _money_rows(person_id=None):
     ]
 
 
-def test_money_context_adds_every_pension_kind_into_the_pension_line():
-    """The form has one "Renten/Pensionen" line, while each pension keeps its own row."""
-    ctx = money_context(
-        [
-            IncomeEntries(
-                income_type="Old-Age Pension",
-                monthly_amount=decimal.Decimal("400.00"),
-                awarding_office="DRV Bund",
-            ),
-            IncomeEntries(
-                income_type="Survivor Pension",
-                monthly_amount=decimal.Decimal("200.00"),
-                awarding_office="DRV Berlin-Brandenburg",
-            ),
-            IncomeEntries(income_type="Reduced Earning Capacity Pension", monthly_amount=decimal.Decimal("0")),
-        ],
-        None,
-    )
-
-    assert ctx["income"]["Pension"] == decimal.Decimal("600.00")
-    assert ctx["income"]["Old-Age Pension"] == decimal.Decimal("400.00")
-    assert ctx["income_office"]["Pension"] == "DRV Bund, DRV Berlin-Brandenburg"
-
-
 def test_money_context_keys_grids_by_their_form_row():
     """Pages 4 to 8 of the Grundsicherung are grids of ~24 income and ~21 expense lines
     asked once per person. Keying by the enum the form row is named after is what lets a
@@ -966,6 +935,30 @@ def test_money_context_income_list_is_ordered_and_german():
 
     assert [row["income_type"] for row in rows] == ["Child Benefit", "Pension"]
     assert [row["income_type_de"] for row in rows] == ["Kindergeld", "Rente/Pension"]
+
+
+def test_money_context_adds_every_pension_kind_into_the_pension_line():
+    """The form has one "Renten/Pensionen" line, while each pension keeps its own row."""
+    ctx = money_context(
+        [
+            IncomeEntries(
+                income_type="Survivor Pension",
+                monthly_amount=decimal.Decimal("200.00"),
+                awarding_office="DRV Berlin-Brandenburg",
+            ),
+            IncomeEntries(
+                income_type="Old-Age Pension",
+                monthly_amount=decimal.Decimal("400.00"),
+                awarding_office="DRV Bund",
+            ),
+            IncomeEntries(income_type="Reduced Earning Capacity Pension", monthly_amount=decimal.Decimal("0")),
+        ],
+        None,
+    )
+
+    assert ctx["income"]["Pension"] == decimal.Decimal("600.00")
+    assert ctx["income"]["Old-Age Pension"] == decimal.Decimal("400.00")
+    assert ctx["income_office"]["Pension"] == "DRV Bund, DRV Berlin-Brandenburg"
 
 
 def test_money_context_separates_the_applicant_from_each_person():

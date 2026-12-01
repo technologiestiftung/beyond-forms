@@ -33,7 +33,6 @@ from sqlalchemy import Date, DateTime, Enum, Numeric, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from src.mappers import map_flat_to_rules_engine_payload
 from src.models import (
     Conversations,
     DocumentStatusType,
@@ -44,6 +43,7 @@ from src.models import (
 )
 from src.services.berlin_districts import sync_berlin_district
 from src.services.demo_assets import resolve_asset
+from src.services.form_context import profile_tree
 from src.services.user_service import (
     ProfileWriteError,
     UserService,
@@ -55,7 +55,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_PERSONAS_DIR = Path("/app/demo/personas")
 GCS_BUCKET_NAME = os.environ.get("GCS_BUCKET_NAME", "beyondforms-dev-bucket")
-ENDPOINT_RULES_ENGINE = os.environ.get("ENDPOINT_RULES_ENGINE", "http://rules-engine:8080")
+ENDPOINT_VALIDATION_ENGINE = os.environ.get("ENDPOINT_VALIDATION_ENGINE", "http://validation-engine:8080")
 
 # Session-level advisory lock so concurrent Cloud Run instances do not double-seed.
 _ENSURE_LOCK_KEY = 7350102
@@ -81,12 +81,10 @@ def _coerce_to_column(column, value: Any) -> Any:
     """
     Coerces a JSON value to what the `users` column expects.
 
-    Driven by the ORM column type rather than by a Pydantic schema, because
-    `UserProfileValidationSchema` and `UserInformationUpdateSchema` between them omit
-    columns the personas need (`district`, `pension_insurance_no`,
-    `has_received_previous_benefits`, …) and would silently drop them. The fixture tests
-    additionally run every profile through `UserInformationUpdateSchema` to catch enum
-    typos at review time, where a loud failure is what you want.
+    Driven by the ORM column type rather than by `UsersUpdate`, because that leaves out
+    columns the personas need (`district`, the login `phone_number`) and would silently drop
+    them. The fixture tests additionally run every profile through `UsersUpdate` to catch
+    enum typos at review time, where a loud failure is what you want.
     """
     if value is None:
         return None
@@ -461,16 +459,19 @@ class DemoSeedService:
 
     def _check_submittability(self, db_user: Users) -> dict[str, Any]:
         """
-        Asks the rules engine whether the seeded profile would pass — and writes nothing.
+        Asks the validation engine whether the seeded profile would pass — and writes nothing.
 
         This is the same contract `POST /profile` exercises, so it surfaces at seed time
-        whether a persona is deliberately incomplete or accidentally broken. A rules-engine
+        whether a persona is deliberately incomplete or accidentally broken. A validation-engine
         outage is reported, not raised: it must not fail a seed.
         """
         try:
-            payload = map_flat_to_rules_engine_payload(db_user)
+            payload = {
+                "form_type": "antrag_grundsicherung_im_alter",
+                "form_content": profile_tree(db_user),
+            }
             response = requests.post(
-                f"{ENDPOINT_RULES_ENGINE}/validate-form",
+                f"{ENDPOINT_VALIDATION_ENGINE}/validate-form",
                 json=payload,
                 params={"validate_entire_form": True},
                 timeout=15,
@@ -478,12 +479,12 @@ class DemoSeedService:
             body = response.json() if response.content else {}
             return {
                 "checked": True,
-                "is_submittable": response.status_code == 200,
+                "is_submittable": response.status_code == 200 and body.get("is_submittable") is True,
                 "status_code": response.status_code,
                 "detail": body,
             }
         except Exception as exc:
-            logger.warning("Rules-engine submittability check unavailable: %s", exc)
+            logger.warning("Validation-engine submittability check unavailable: %s", exc)
             return {"checked": False, "reason": str(exc)}
 
     @staticmethod

@@ -5,14 +5,13 @@ import pytest
 from unittest.mock import MagicMock
 
 from src.chat_cards import build_card_view, card_inputs, card_prompt, validate_card_answer
-from src.models import AccomodationType, IncomeEntries, IncomeType, Users
-from src.schemas import UserProfileValidationSchema
+from src.models import AccomodationType, IncomeEntries, IncomeType, Users, UsersUpdateWithRelations
 from src.services.user_service import write_profile_payload
 from src.services.wizard_rules import RULES_PATH, application_start_step, evaluation_payload, rules_steps
 
 pytestmark = pytest.mark.skipif(not RULES_PATH.exists(), reason="rules file is not part of this checkout")
 
-# The rules engine skips these on its own (`is_field_required`).
+# The validation engine skips these on its own (`is_field_required`).
 OPTIONAL_FIELDS = (".birth_name", ".applicant_last_resided_address")
 
 
@@ -36,7 +35,7 @@ def _args(step_id: str) -> dict:
 
 def test_columns_name_profile_columns_or_income_types():
     columns = set(Users.__table__.columns.keys())
-    accepted = set(UserProfileValidationSchema.model_fields)
+    accepted = set(UsersUpdateWithRelations.model_fields)
     income_types = {t.value for t in IncomeType}
     unknown = [
         (step_id, entry)

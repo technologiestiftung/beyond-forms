@@ -23,7 +23,7 @@
     "has_guardian": false,
     "has_custodian": false,
     "displaced_status": null,
-    "residence_status": "Asylberechtigt, Aufenthaltserlaubnis nach § 25 Abs. 1 AufenthG",
+    "residence_status": "Other",
     "license_plate": "B-SH 309",
     "vehicle_make": "VW Polo",
     "vehicle_year": "2007",
@@ -76,12 +76,13 @@
 
     "bank_name": "N26 Bank",
     "account_holder": "Sandor Haddad",
-    "iban": "DE71100110012629748220",
+    "iban": "DE63100110012629748220",
     "bic": "NTSBDEB1",
 
     "has_received_previous_benefits": true,
     "previous_benefits_authority": "Bezirksamt Friedrichshain-Kreuzberg von Berlin, Wohngeldstelle",
-    "previous_benefits_period": "01.02.2022 - 30.06.2026",
+    "previous_benefits_start_date": "2022-02-01",
+    "previous_benefits_end_date": "2026-06-30",
     "previous_benefits_ref_no": "WG-NK-2022-11734",
     "has_applied_for_asylum_benefits": true,
     "has_applied_for_benefits_awaiting_decision": false,
@@ -203,7 +204,7 @@
       "user_error_code": "PAGINATION_MISSING_PAGES",
       "internal_error_log": "Demo fixture: page 2 of 3 absent, so the closing balance could not be confirmed.",
       "raw_data": {
-        "iban": "DE71100110012629748220",
+        "iban": "DE63100110012629748220",
         "account_holder_name": "Sandor Haddad",
         "statement_period_start": "2026-05-01",
         "statement_period_end": "2026-07-31",

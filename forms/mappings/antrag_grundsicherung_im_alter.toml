@@ -258,7 +258,7 @@ value = "{{ partner && partner.previous_benefits_authority ? partner.previous_be
 ["p1_personenziffer_1_leistungen_erhalten_bis"]
 type = "string"
 description = "Personenziffer 1 Leistungen erhalten bis"
-value = "{{ previous_benefits_period ? previous_benefits_period : '' }}"
+value = "{{ previous_benefits_end_date ? previous_benefits_end_date : '' }}"
 
 ["p1_personenziffer_1_geschäftszeichen"]
 type = "string"
@@ -268,7 +268,7 @@ value = "{{ previous_benefits_ref_no ? previous_benefits_ref_no : '' }}"
 ["p1_personenziffer_2__leistungen_erhalten_bis"]
 type = "string"
 description = "Personenziffer 2  Leistungen erhalten bis"
-value = "{{ partner && partner.previous_benefits_period ? partner.previous_benefits_period : '' }}"
+value = "{{ partner && partner.previous_benefits_end_date ? partner.previous_benefits_end_date : '' }}"
 
 ["p1_personenziffer_2_geschäftszeichen"]
 type = "string"

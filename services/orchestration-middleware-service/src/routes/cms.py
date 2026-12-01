@@ -1,4 +1,8 @@
+from typing import Dict, Optional
+import uuid
+
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 from sqlalchemy import and_, func
 from sqlalchemy.dialects.postgresql import insert
@@ -6,13 +10,39 @@ import logging
 
 from beyondforms.auth import User as AuthUser, require_authenticated_user
 from src.db import get_db
-from src.models import CmsTutorials, UserTutorialStates
-from src.schemas import TutorialResponseSchema, TutorialProgressUpdatePayload
+from src.models import CmsTutorials, UserTutorialStates, UserTutorialStatesCreate
 from src.services.user_service import UserService, get_user_service
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["cms"])
+
+
+class TutorialStepContent(BaseModel):
+    title: str
+    text: str
+
+
+class TutorialStep(BaseModel):
+    step_id: str
+    image: Optional[str] = None
+    content: Dict[str, TutorialStepContent]
+
+
+class TutorialProgressResponse(BaseModel):
+    status: str
+    current_step: Optional[str] = None
+
+
+class TutorialResponseSchema(BaseModel):
+    id: uuid.UUID
+    slug: str
+    title: Dict[str, str]
+    subtitle: Dict[str, str] = Field(default_factory=dict)
+    progress: TutorialProgressResponse
+    steps: list[TutorialStep] = Field(..., alias="content", validation_alias="content", serialization_alias="steps")
+
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
 
 @router.get("/my-tutorials", response_model=list[TutorialResponseSchema])
@@ -62,7 +92,7 @@ def get_my_tutorials(
 
 @router.patch("/my-tutorials/progress")
 def update_progress(
-    payload: TutorialProgressUpdatePayload,
+    payload: UserTutorialStatesCreate,
     current_user: AuthUser = Depends(require_authenticated_user),
     db: Session = Depends(get_db),
     user_service: UserService = Depends(get_user_service),

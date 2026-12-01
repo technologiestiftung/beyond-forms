@@ -1,5 +1,5 @@
 import uuid
-from unittest.mock import MagicMock, AsyncMock
+from unittest.mock import MagicMock, AsyncMock, patch
 
 import pytest
 from beyondforms.auth import User as AuthUser, get_current_user, require_authenticated_user
@@ -36,7 +36,9 @@ def override_dependencies(mock_db):
     app.state.http_client = MagicMock()
     app.state.http_client.post = AsyncMock()
 
-    yield
+    # the engine's answer is mocked, so the profile it would get does not matter
+    with patch("src.routes.application.profile_tree", return_value={}):
+        yield
     app.dependency_overrides.clear()
 
 
@@ -67,7 +69,7 @@ async def test_get_application_status_success(mock_db):
     # Mock user query (by authentik_id) followed by application query
     mock_db.query.return_value.filter.return_value.first.side_effect = [mock_user, mock_application]
 
-    # Mock rules engine response via shared http_client
+    # Mock validation engine response via shared http_client
     mock_response = MagicMock()
     mock_response.json.return_value = {
         "status": "error",

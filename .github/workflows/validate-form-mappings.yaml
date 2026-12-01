@@ -10,7 +10,6 @@ on:
       - "forms/mappings/**"
       - "forms/scripts/validate_mappings.py"
       - "services/orchestration-middleware-service/src/models.py"
-      - "services/orchestration-middleware-service/src/schemas.py"
       - "services/orchestration-middleware-service/src/services/form_context.py"
       - "libs/document-schemas/**"
       - ".github/workflows/validate-form-mappings.yaml"

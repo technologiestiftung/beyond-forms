@@ -192,7 +192,8 @@ describe("Profile Transformation Utilities", () => {
 				one_time_payments_expected_amount: 5000,
 				one_time_payments_expected_date: "2026-08-01",
 				has_received_previous_benefits: true,
-				previous_benefits_period: "2020-01-01 to 2020-06-01",
+				previous_benefits_start_date: "2020-01-01",
+				previous_benefits_end_date: "2020-06-01",
 				previous_benefits_authority: "Sozialamt",
 				previous_benefits_ref_no: "REF456",
 				is_currently_employed: true,
@@ -208,9 +209,8 @@ describe("Profile Transformation Utilities", () => {
 			expect(result.personalData.identificationNumbers).toBe("ID123");
 			expect(result.personalData.taxId).toBe("TAX123");
 			expect(result.personalData.hasReceivedPreviousBenefits).toBe(true);
-			expect(result.personalData.previousBenefitsPeriod).toBe(
-				"2020-01-01 to 2020-06-01",
-			);
+			expect(result.personalData.previousBenefitsStartDate).toBe("2020-01-01");
+			expect(result.personalData.previousBenefitsEndDate).toBe("2020-06-01");
 			expect(result.personalData.previousBenefitsAuthority).toBe("Sozialamt");
 			expect(result.personalData.previousBenefitsRefNo).toBe("REF456");
 			expect(result.personalData.isCurrentlyEmployed).toBe(true);
@@ -267,7 +267,8 @@ describe("Profile Transformation Utilities", () => {
 					identificationNumbers: "ID123",
 					taxId: "TAX123",
 					hasReceivedPreviousBenefits: true,
-					previousBenefitsPeriod: "2020-01-01 to 2020-06-01",
+					previousBenefitsStartDate: "2020-01-01",
+					previousBenefitsEndDate: "2020-06-01",
 					previousBenefitsAuthority: "Sozialamt",
 					previousBenefitsRefNo: "REF456",
 				},
@@ -333,7 +334,8 @@ describe("Profile Transformation Utilities", () => {
 			expect(result.identification_numbers).toBe("ID123");
 			expect(result.tax_id).toBe("TAX123");
 			expect(result.has_received_previous_benefits).toBe(true);
-			expect(result.previous_benefits_period).toBe("2020-01-01 to 2020-06-01");
+			expect(result.previous_benefits_start_date).toBe("2020-01-01");
+			expect(result.previous_benefits_end_date).toBe("2020-06-01");
 			expect(result.previous_benefits_authority).toBe("Sozialamt");
 			expect(result.previous_benefits_ref_no).toBe("REF456");
 			expect(result.bank_name).toBe("Sparkasse");

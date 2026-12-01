@@ -62,26 +62,11 @@ def _load_models(models_path: str):
     return _load_module_from_path(models_path, "src.models", models_path)
 
 
-def _load_schemas(schemas_path: str, models_path: str):
-    """schemas.py does `from src.models import (...)` - this monorepo has many unrelated
-    src/ directories across services, so resolving that import via sys.path could
-    silently pick up the wrong one. Instead, register a synthetic "src" namespace package
-    and preload "src.models" under that exact name, so the import resolves to precisely
-    the module we already loaded, with no path manipulation at all."""
-    if "src" not in sys.modules:
-        pkg = types.ModuleType("src")
-        pkg.__path__ = []
-        sys.modules["src"] = pkg
-    models_module = _load_models(models_path)
-    sys.modules["src"].models = models_module
-    return _load_module_from_path(schemas_path, "src.schemas", schemas_path)
-
-
 def _load_form_context(project_root: str):
     """form_context.py is the single source of truth for the context keys that are not
     Users columns, so it is loaded and *called* rather than having its key list restated
     here - a new derived key shows up in the generator's schema view automatically."""
-    _, models_path, _ = default_paths(project_root)
+    models_path, _ = default_paths(project_root)
     if "src" not in sys.modules:
         pkg = types.ModuleType("src")
         pkg.__path__ = []
@@ -101,17 +86,12 @@ def _load_form_context(project_root: str):
 
 
 def parse_schemas(file_path: str) -> Dict[str, Any]:
+    """The fields of `UsersUpdate`, the profile write model in models.py."""
     if not os.path.exists(file_path):
         return {}
 
-    models_path = os.path.join(os.path.dirname(file_path), "models.py")
-    module = _load_schemas(file_path, models_path)
-    cls = getattr(module, "UserInformationUpdateSchema", None)
-    if cls is None:
-        return {}
-
     schema_fields = {}
-    for field_name, field_info in cls.model_fields.items():
+    for field_name, field_info in _load_models(file_path).UsersUpdate.model_fields.items():
         schema_fields[field_name] = {
             "type": str(field_info.annotation),
             "description": field_info.description or "",
@@ -212,10 +192,9 @@ def dummy_value(column_info: Dict[str, Any]) -> Any:
     return "dummy"
 
 
-def default_paths(project_root: str) -> Tuple[str, str, str]:
-    """(schemas.py, models.py, document_types.py) at their conventional locations."""
+def default_paths(project_root: str) -> Tuple[str, str]:
+    """(models.py, document_types.py) at their conventional locations."""
     return (
-        os.path.join(project_root, "services/orchestration-middleware-service/src/schemas.py"),
         os.path.join(project_root, "services/orchestration-middleware-service/src/models.py"),
         os.path.join(project_root, "libs/document-schemas/src/beyondforms/document_schemas/document_types.py"),
     )
@@ -223,7 +202,7 @@ def default_paths(project_root: str) -> Tuple[str, str, str]:
 
 def list_document_types(project_root: str) -> list:
     """Slugs only — used by validate_mappings.sh to pre-fill the `documents` namespace."""
-    _, _, document_types_path = default_paths(project_root)
+    _, document_types_path = default_paths(project_root)
     return list(parse_document_types(document_types_path).keys())
 
 
@@ -276,8 +255,8 @@ def all_user_columns(project_root: str, include_field_descriptions: bool = True)
     all?), not for what the LLM should be offered to reference - a hand-written mapping
     may legitimately reference an internal field even though we'd never want the LLM
     inventing new references to one."""
-    schemas_path, models_path, _ = default_paths(project_root)
-    schema_fields = parse_schemas(schemas_path) if include_field_descriptions else {}
+    models_path, _ = default_paths(project_root)
+    schema_fields = parse_schemas(models_path) if include_field_descriptions else {}
     columns, _ = parse_models(models_path)
 
     user_columns: Dict[str, Any] = {}
@@ -323,7 +302,7 @@ _DERIVED_DESCRIPTIONS = {
     "household_members_count": "How many people household_members holds (the applicant not counted).",
     "previous_benefits_period_within_last_three_years": "True when the previous benefits period ended "
     "within the last three years or is still running, false when it ended earlier, null when no end date "
-    "could be parsed.",
+    "is recorded.",
     "household_has_disability": "True when any household member (the applicant not counted) has a disability "
     "ID, is care dependent or has a care level.",
     "income": "The APPLICANT's monthly income per income line, keyed by income type - e.g. "
@@ -379,7 +358,7 @@ def person_columns(project_root: str, include_field_descriptions: bool = True) -
     """The associated_persons columns a form may print, in the same {type, description,
     [allowed_values]} shape as user_columns, plus the German label keys that
     form_context.person_context() adds to every person row."""
-    _, models_path, _ = default_paths(project_root)
+    models_path, _ = default_paths(project_root)
     module = _load_models(models_path)
 
     columns: Dict[str, Any] = {}
@@ -441,7 +420,7 @@ def build_derived_context(project_root: str, include_field_descriptions: bool = 
     every `household_members[i]` share the same associated_persons columns, so the column
     map is spelled out once and the person-valued keys point at it by type name."""
     form_context = _load_form_context(project_root)
-    _, models_path, _ = default_paths(project_root)
+    models_path, _ = default_paths(project_root)
     models = _load_models(models_path)
 
     stand_in = models.AssociatedPersons(
@@ -542,7 +521,7 @@ def profile_derived_context(project_root: str, profile: Dict[str, Any]) -> Dict[
     `partner.…` / `household_members[…]` expression scores as a syntax crash rather than
     being evaluated."""
     form_context = _load_form_context(project_root)
-    _, models_path, _ = default_paths(project_root)
+    models_path, _ = default_paths(project_root)
     models = _load_models(models_path)
     person_names = {column.name for column in models.AssociatedPersons.__table__.columns}
 
@@ -586,7 +565,7 @@ def build_schema_context(
     Excludes internal/audit fields (see _IGNORED_LLM_FIELDS) that the LLM should never
     be offered as a mappable identifier - use all_user_columns() instead when you need
     every real column, e.g. for validating an existing hand-written expression."""
-    _, _, document_types_path = default_paths(project_root)
+    _, document_types_path = default_paths(project_root)
 
     full_columns = all_user_columns(project_root, include_field_descriptions)
     user_columns = {name: info for name, info in full_columns.items() if name not in _IGNORED_LLM_FIELDS}

@@ -384,8 +384,6 @@
 			"awaiting_benefits_ref_label": "Aktenzeichen (falls bekannt)",
 			"awaiting_benefits_ref_placeholder": "z.B. 12/345/67",
 			"previous_benefits_title": "Hast Du in den letzten zwei Jahren vor dem heutigen Tag Sozialleistungen erhalten?",
-			"previous_benefits_type_label": "Welche Leistung hast Du erhalten?",
-			"previous_benefits_type_placeholder": "z.B. Wohngeld",
 			"previous_benefits_start_label": "Erhalten von",
 			"previous_benefits_end_label": "Erhalten bis",
 			"previous_benefits_office_label": "Welche Stelle hat die Leistung gezahlt?",

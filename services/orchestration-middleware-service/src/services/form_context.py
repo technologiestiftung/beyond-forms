@@ -3,13 +3,23 @@ import re
 from typing import Any, Callable, Dict, Iterable, List
 
 from src.constants import PENSION_INCOME_KEYS
-from src.models import AssociatedPersons, AssociationType, BenefitClaimKind, IncomeType, MaritalStatusType
+from fastapi.encoders import jsonable_encoder
+
+from src.models import (
+    AssociatedPersons,
+    AssociationType,
+    BenefitClaimKind,
+    IncomeType,
+    MaritalStatusType,
+    UsersPublicWithRelations,
+)
 
 PARTNER_TYPES = frozenset(
     {AssociationType.SPOUSE, AssociationType.REGISTERED_PARTNER, AssociationType.COHABITING_PARTNER}
 )
-
-RETIREMENT_AGE = 67
+PARTNERED = frozenset(
+    {MaritalStatusType.MARRIED, MaritalStatusType.REGISTERED_CIVIL_PARTNERSHIP, MaritalStatusType.COHABITING}
+)
 
 INCOME_TYPE_DE = {
     IncomeType.EMPLOYMENT: "Nichtselbstständige Tätigkeit",
@@ -41,7 +51,6 @@ INCOME_TYPE_DE = {
     IncomeType.OTHER_INCOME: "Sonstige Einkünfte",
 }
 
-# German labels for enums that forms print as free text rather than a checkbox row.
 MARITAL_STATUS_DE = {
     MaritalStatusType.SINGLE: "ledig",
     MaritalStatusType.MARRIED: "verheiratet",
@@ -52,8 +61,6 @@ MARITAL_STATUS_DE = {
     MaritalStatusType.WIDOWED: "verwitwet",
 }
 
-# Only the codes the personas and forms have actually needed; anything else falls back to
-# the raw ISO code rather than a guessed adjective.
 NATIONALITY_DE = {
     "DE": "deutsch",
     "AT": "österreichisch",
@@ -66,8 +73,7 @@ NATIONALITY_DE = {
 
 
 def _blz_from_iban(iban: Any) -> Any:
-    """The Bankleitzahl is positions 5-12 of a German IBAN - the form asks for it
-    separately even though it is fully implied by the IBAN the user already gave."""
+    """The Bankleitzahl is positions 5-12 of a German IBAN"""
     if not isinstance(iban, str):
         return None
     cleaned = iban.replace(" ", "")
@@ -76,17 +82,15 @@ def _blz_from_iban(iban: Any) -> Any:
     return cleaned[4:12]
 
 
-_DATE_RE = re.compile(r"\d{2}\.\d{2}\.\d{4}")
 _ZIP_CITY_RE = re.compile(r"^(\d{5})\s+(.+)$")
 _STREET_RE = re.compile(r"^(.+?)\s+(\d+\s*[a-zA-Z]?(?:\s*[-/]\s*\d+\s*[a-zA-Z]?)?)$")
 
 
 def previous_benefits_context(user_row: Dict[str, Any]) -> Dict[str, Any]:
-    """Splits the free-text period and authority the form asks for field by field. A period
-    with a single date is read as its end, matching how the demo personas record an ongoing
-    claim. The authority is "Name, ..., Straße Nr, PLZ Ort"; whatever does not parse stays
-    whole in the name rather than being guessed into a wrong field."""
-    dates = _DATE_RE.findall(user_row.get("previous_benefits_period") or "")
+    """Splits the authority the form asks for field by field. The authority is
+    "Name, ..., Straße Nr, PLZ Ort"; whatever does not parse stays whole in the name rather
+    than being guessed into a wrong field."""
+    start, until = user_row.get("previous_benefits_start_date"), user_row.get("previous_benefits_end_date")
     parts = [part.strip() for part in (user_row.get("previous_benefits_authority") or "").split(",") if part.strip()]
     zip_code = city = street = house_number = None
     if len(parts) > 2 and (zip_city := _ZIP_CITY_RE.match(parts[-1])) and (street_nr := _STREET_RE.match(parts[-2])):
@@ -110,19 +114,14 @@ def previous_benefits_context(user_row: Dict[str, Any]) -> Dict[str, Any]:
     # The form asks about the last three years; a claim counts if it ended inside that window
     # or is still running. No parseable end date leaves the answer open.
     within_three_years = None
-    if dates:
-        try:
-            until = datetime.datetime.strptime(dates[-1], "%d.%m.%Y").date()
-        except ValueError:
-            until = None
-        if until is not None:
-            today = datetime.date.today()
-            cutoff = today.replace(year=today.year - 3, day=28 if (today.month, today.day) == (2, 29) else today.day)
-            within_three_years = until >= cutoff
+    if until is not None:
+        today = datetime.date.today()
+        cutoff = today.replace(year=today.year - 3, day=28 if (today.month, today.day) == (2, 29) else today.day)
+        within_three_years = until >= cutoff
     return {
         "previous_benefits_kind": previous_kind,
-        "previous_benefits_from": dates[0] if len(dates) > 1 else None,
-        "previous_benefits_until": dates[-1] if dates else None,
+        "previous_benefits_from": start.strftime("%d.%m.%Y") if start else None,
+        "previous_benefits_until": until.strftime("%d.%m.%Y") if until else None,
         "previous_benefits_period_within_last_three_years": within_three_years,
         "previous_benefits_authority_name": ", ".join(parts) or None,
         "previous_benefits_authority_street": street,
@@ -232,7 +231,7 @@ def money_context(entries: Iterable[Any], person_id: Any) -> Dict[str, Any]:
     claims = [row for row in rows if hasattr(row, "claim_kind")]
     all_income = sorted(
         (row for row in entries if hasattr(row, "income_type")),
-        key=lambda row: (row.person_id is not None, str(row.person_id), str(row.id)),
+        key=lambda row: (row.person_id is not None, str(row.person_id), list(IncomeType).index(row.income_type)),
     )
     return {
         "income": _with_pension_line(_entries_by_type(income, "income_type", "monthly_amount"), sum),
@@ -273,14 +272,11 @@ def free_housing_right_context(holder: Any) -> Dict[str, Any]:
 
 
 def age_context(date_of_birth: Any) -> Dict[str, Any]:
-    """Exposes what the dropped `users_age_view` derived, which no mapping could reach
-    before: Grundsicherung eligibility turns on `has_reached_retirement_age`. That keeps the
-    view's simplified 67 — the real SGB VI staircase is a rules question, not a schema one."""
     if not isinstance(date_of_birth, datetime.date):
         return {"age": None, "is_adult": None, "has_reached_retirement_age": None}
     today = datetime.date.today()
     age = today.year - date_of_birth.year - ((today.month, today.day) < (date_of_birth.month, date_of_birth.day))
-    return {"age": age, "is_adult": age >= 18, "has_reached_retirement_age": age >= RETIREMENT_AGE}
+    return {"age": age, "is_adult": age >= 18, "has_reached_retirement_age": age >= 67}
 
 
 def derived_context(
@@ -288,13 +284,6 @@ def derived_context(
     people: List[AssociatedPersons],
     money_entries: Iterable[Any] = (),
 ) -> Dict[str, Any]:
-    """Every context key that is not a `users` column. The single source of that list —
-    `validate_mappings.py` and the mapping generator both call this with stand-in values
-    to learn what a mapping may reference.
-
-    `money_entries` is the flat list of income/expense/asset/benefit-claim rows for this
-    user, applicant and associated persons together; it is split per person here rather
-    than queried per person."""
     money_entries = list(money_entries)
     return {
         "today": datetime.date.today(),
@@ -306,3 +295,21 @@ def derived_context(
         **money_context(money_entries, None),
         **person_context(people, money_entries),
     }
+
+
+
+
+def money_entries(user: Any) -> List[Any]:
+    return [*user.income_entries, *user.expense_entries, *user.asset_entries, *user.benefit_claim_entries]
+
+
+def profile_tree(user: Any) -> Dict[str, Any]:
+    """The user with their relations as a JSON tree, hydrated for the validation engine's forms: the
+    applicant's money grids, and `partner` with theirs while the applicant has one, `{}` until entered.
+    Amounts stay numbers: `jsonable_encoder` turns a Decimal into a float."""
+    entries = money_entries(user)
+    partner = None
+    if user.marital_status in PARTNERED:
+        partner = person_context(user.associated_persons, entries)["partner"] or {}
+    tree = UsersPublicWithRelations.model_validate(user).model_dump()
+    return jsonable_encoder({**tree, **money_context(entries, None), "partner": partner})

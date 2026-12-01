@@ -97,10 +97,18 @@ export const InsuranceSection: React.FC<SectionProps> = ({
 				onBlur={() => handleFieldBlur("previousBenefitsAuthority")}
 			/>
 			<FormField
-				id="previousBenefitsPeriod"
-				label={t("personal.fields.previousBenefitsPeriod")}
-				register={register("previousBenefitsPeriod")}
-				onBlur={() => handleFieldBlur("previousBenefitsPeriod")}
+				id="previousBenefitsStartDate"
+				label={t("personal.fields.previousBenefitsStartDate")}
+				type="date"
+				register={register("previousBenefitsStartDate")}
+				onBlur={() => handleFieldBlur("previousBenefitsStartDate")}
+			/>
+			<FormField
+				id="previousBenefitsEndDate"
+				label={t("personal.fields.previousBenefitsEndDate")}
+				type="date"
+				register={register("previousBenefitsEndDate")}
+				onBlur={() => handleFieldBlur("previousBenefitsEndDate")}
 			/>
 			<FormField
 				id="previousBenefitsRefNo"
