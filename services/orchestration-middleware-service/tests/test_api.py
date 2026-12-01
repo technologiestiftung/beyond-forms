@@ -3,7 +3,7 @@ import re
 import uuid
 import json
 import decimal
-from datetime import date
+from datetime import date, datetime
 from types import SimpleNamespace
 import pytest
 from unittest.mock import MagicMock, patch, AsyncMock
@@ -15,7 +15,7 @@ from beyondforms.auth import User as AuthUser, get_current_user, require_authent
 from src.routes.llm import update_user_data, get_user_data, get_conversation_service
 from src.services.user_service import ProfileValuesRejected, get_user_service, write_profile_payload
 from src.services.conversation_service import ConversationService
-from src.models import Users as DbUser, GenderType
+from src.models import AssociatedPersons, AssociationType, Users as DbUser, GenderType, UserApplications
 from src.db import get_db
 from src.main import app
 from src.tools import AVAILABLE_TOOLS
@@ -26,6 +26,8 @@ client = TestClient(app)
 @pytest.fixture
 def mock_db():
     mock = MagicMock(spec=Session)
+    # no profile row unless a test provides one
+    mock.get.return_value = None
     return mock
 
 
@@ -441,11 +443,25 @@ def test_chat_stream_reports_failed_llm_call(mock_completion, mock_conv_service,
     assert "token" not in events[-1]["message"]
 
 
+CARD_FIELDS = ["has_guardian", "has_custodian"]
+CARD_ID = "has_guardian,has_custodian"
+_LABELS = {"has_guardian": "Betreuer", "has_custodian": "Vormund", "legal_gender": "Geschlecht"}
+
+
+def _section(*fields: str) -> dict:
+    """An engine answer whose open fields are these, in `personal_details`; `partner.x` is the partner's."""
+    paths = [
+        f"personal_details -> {'partner -> ' + f[8:] if f.startswith('partner.') else 'applicant -> ' + f}"
+        for f in fields
+    ]
+    return {"is_complete": False, "missing_field_count": len(paths), "missing_fields": paths}
+
+
 @pytest.fixture(autouse=True)
 def validation_engine():
-    """The validation engine's next step; unreachable unless a test says otherwise."""
-    with patch("src.routes.llm.evaluate", return_value=None) as evaluate:
-        yield evaluate
+    """The validation engine's missing fields; unreachable unless a test says otherwise."""
+    with patch("src.routes.llm.missing_fields", return_value=None) as missing_fields:
+        yield missing_fields
 
 
 @pytest.fixture(autouse=True)
@@ -456,23 +472,28 @@ def profile_values():
 
 
 _IBAN_REJECTED = ProfileValuesRejected(
-    {"validation_errors": {"iban": [{"field_path": "iban", "message": "Invalid IBAN", "type": "iban_invalid_checksum"}]}}
+    {
+        "validation_errors": {
+            "iban": [{"field_path": "iban", "message": "Invalid IBAN", "type": "iban_invalid_checksum"}]
+        }
+    }
 )
 
 
 @pytest.fixture
 def profile_row(validation_engine):
-    row = DbUser()
-    validation_engine.return_value = {"next_step": "step_applicant_name"}
+    row = DbUser(user_applications=[UserApplications(form_type="antrag_grundsicherung_im_alter", status="in_progress")])
+    validation_engine.return_value = _section("first_name", "has_guardian", "has_custodian")
     with patch("src.routes.llm._load_user_row", return_value=row):
         yield row
 
 
-def _card_args(card_id: str = "step_applicant_name", **overrides) -> dict:
+def _card_args(fields: list = CARD_FIELDS, **overrides) -> dict:
     args = {
-        "card_id": card_id,
-        "question": "Wie heißen Sie?",
-        "labels": {"first_name": "Vorname", "last_name": "Nachname", "birth_name": "Geburtsname"},
+        "fields": fields,
+        "question": "Haben Sie einen Betreuer oder Vormund?",
+        "labels": {field: _LABELS.get(field, field) for field in fields},
+        "option_labels": {field: {"true": "Ja", "false": "Nein"} for field in fields},
     }
     return {**args, **overrides}
 
@@ -495,10 +516,15 @@ def _stored(mock_conv_service, role: str) -> list[dict]:
     return [c.kwargs for c in mock_conv_service.add_message.call_args_list if c.kwargs["role"].value == role]
 
 
-def _offered_card(mock_completion, call: int = 0):
-    """The card the system prompt names as next."""
-    system_prompt = mock_completion.call_args_list[call].kwargs["messages"][0]["content"]
-    match = re.search(r'Next card: card_id "([^"]+)"', system_prompt)
+def _state(mock_completion, call: int = 0) -> str:
+    """The application state the model is told, or "" without one."""
+    messages = mock_completion.call_args_list[call].kwargs["messages"]
+    return next((m["content"] for m in messages if str(m.get("content")).startswith("[Application state")), "")
+
+
+def _quick_answers(mock_completion, call: int = 0):
+    """The open quick answers the application state lists, by person."""
+    match = re.search(r"Open quick answers - (.+)", _state(mock_completion, call))
     return match and match.group(1)
 
 
@@ -514,20 +540,20 @@ def test_chat_stream_show_card_sends_the_built_card_and_pauses(
 
     response = client.post("/chat/stream", json=_run_input("Ich möchte meinen Grundsicherungsantrag ausfüllen"))
 
-    assert _offered_card(mock_completion) == "step_applicant_name"
+    assert _quick_answers(mock_completion) == "the user: has_guardian, has_custodian"
     events = _events(response)
     assert [e["type"] for e in events] == ["RUN_STARTED", "TEXT_MESSAGE_CHUNK", "TOOL_CALL_CHUNK", "RUN_FINISHED"]
     card = events[2]
     assert card["toolCallId"] == "call_card_1"
     assert card["toolCallName"] == "show_card"
     assert card["parentMessageId"] == events[1]["messageId"]
+    yes_no = [{"value": True, "label": "Ja"}, {"value": False, "label": "Nein"}]
     assert json.loads(card["delta"]) == {
-        "card_id": "step_applicant_name",
-        "question": "Wie heißen Sie?",
+        "card_id": CARD_ID,
+        "question": "Haben Sie einen Betreuer oder Vormund?",
         "inputs": [
-            {"field": "first_name", "kind": "text", "label": "Vorname"},
-            {"field": "last_name", "kind": "text", "label": "Nachname"},
-            {"field": "birth_name", "kind": "text", "label": "Geburtsname", "optional": True},
+            {"field": "has_guardian", "kind": "choice", "label": "Betreuer", "options": yes_no},
+            {"field": "has_custodian", "kind": "choice", "label": "Vormund", "options": yes_no},
         ],
     }
     assert mock_completion.call_count == 1
@@ -545,12 +571,12 @@ def test_chat_stream_offers_no_card_without_a_profile(mock_completion, mock_conv
     with patch("src.routes.llm._load_user_row", return_value=None):
         client.post("/chat/stream", json=_run_input("Hallo"))
 
-    assert _offered_card(mock_completion) is None
+    assert _quick_answers(mock_completion) is None
 
 
 @pytest.mark.parametrize(
     "evaluation",
-    [None, {"next_step": "END"}, {"next_step": "step_eligibility_nationality"}],
+    [None, {"is_complete": True, "missing_fields": []}, _section("partner.first_name")],
     ids=["down", "done", "no columns"],
 )
 @patch("src.routes.llm.acompletion", new_callable=AsyncMock)
@@ -562,21 +588,80 @@ def test_chat_stream_offers_no_card_when_the_rules_have_none(
 
     client.post("/chat/stream", json=_run_input("Hallo"))
 
-    assert _offered_card(mock_completion) is None
+    assert _quick_answers(mock_completion) is None
+
+
+@patch("src.routes.llm.acompletion", new_callable=AsyncMock)
+def test_chat_stream_takes_the_state_from_the_last_worked_on_form_the_engine_knows(
+    mock_completion, mock_conv_service, mock_conv, profile_row, validation_engine
+):
+    profile_row.user_applications.append(
+        UserApplications(form_type="antrag_wohngeld", status="in_progress", updated_at=datetime(2026, 12, 1))
+    )
+    validation_engine.side_effect = [None, _section("has_guardian")]
+    mock_completion.return_value = _text_stream("Weiter.")
+
+    client.post("/chat/stream", json=_run_input("Weiter"))
+
+    assert [c.args[0] for c in validation_engine.call_args_list] == [
+        "antrag_wohngeld",
+        "antrag_grundsicherung_im_alter",
+    ]
+    assert _state(mock_completion).startswith("[Application state of `antrag_grundsicherung_im_alter`")
+
+
+@patch("src.routes.llm.acompletion", new_callable=AsyncMock)
+def test_chat_stream_tells_no_state_without_an_open_application(
+    mock_completion, mock_conv_service, mock_conv, profile_row, validation_engine
+):
+    profile_row.user_applications[0].status = "submitted"
+    validation_engine.return_value = _section("has_guardian")
+    mock_completion.return_value = _text_stream("Hallo!")
+
+    client.post("/chat/stream", json=_run_input("Hallo"))
+
+    validation_engine.assert_not_called()
+    assert _state(mock_completion) == ""
+
+
+@patch("src.routes.llm.acompletion", new_callable=AsyncMock)
+def test_chat_stream_never_lets_the_model_call_an_open_application_complete(
+    mock_completion, mock_conv_service, mock_conv, profile_row, validation_engine
+):
+    validation_engine.return_value = _section("partner.first_name", "partner.last_name")
+    mock_completion.return_value = _text_stream("Weiter geht's.")
+
+    client.post("/chat/stream", json=_run_input("Sind wir fertig?"))
+
+    system_prompt = _state(mock_completion)
+    assert "not complete" in system_prompt
+
+
+@patch("src.routes.llm.acompletion", new_callable=AsyncMock)
+def test_chat_stream_asks_free_answers_in_conversation(
+    mock_completion, mock_conv_service, mock_conv, profile_row, validation_engine
+):
+    validation_engine.return_value = _section("first_name", "last_name")
+    mock_completion.return_value = _text_stream("Wie heißen Sie?")
+
+    client.post("/chat/stream", json=_run_input("Weiter"))
+
+    system_prompt = _state(mock_completion)
+    assert "first_name, last_name" in system_prompt
 
 
 @patch("src.routes.llm.acompletion", new_callable=AsyncMock)
 def test_chat_stream_tells_the_model_when_the_application_is_complete(
     mock_completion, mock_conv_service, mock_conv, profile_row, validation_engine
 ):
-    validation_engine.return_value = {"next_step": "END"}
+    validation_engine.return_value = {"is_complete": True, "missing_fields": []}
     mock_completion.return_value = _text_stream("Alles ist ausgefüllt.")
 
     client.post("/chat/stream", json=_run_input("Weiter"))
 
-    system_prompt = mock_completion.call_args.kwargs["messages"][0]["content"]
-    assert "Every card of the user's Grundsicherungsantrag is answered" in system_prompt
-    assert _offered_card(mock_completion) is None
+    system_prompt = _state(mock_completion)
+    assert "Everything this application needs is answered" in system_prompt
+    assert _quick_answers(mock_completion) is None
 
 
 @patch("src.routes.llm.acompletion", new_callable=AsyncMock)
@@ -609,13 +694,13 @@ def test_chat_stream_runs_server_tools_next_to_a_card(
 
 
 @pytest.mark.parametrize(
-    "card_id", ["step_unknown", "step_applicant_accommodation_costs"], ids=["unknown", "not the next card"]
+    "fields", [["not_a_column"], ["is_care_dependent"], ["first_name"]], ids=["unknown", "not open", "free answer"]
 )
 @patch("src.routes.llm.acompletion", new_callable=AsyncMock)
 def test_chat_stream_rejects_cards_that_are_not_offered(
-    mock_completion, card_id, mock_conv_service, mock_conv, profile_row
+    mock_completion, fields, mock_conv_service, mock_conv, profile_row
 ):
-    mock_completion.side_effect = [_card_stream(_card_args(card_id)), _text_stream("Erzählen Sie mir davon.")]
+    mock_completion.side_effect = [_card_stream(_card_args(fields)), _text_stream("Erzählen Sie mir davon.")]
 
     response = client.post("/chat/stream", json=_run_input("Hallo"))
 
@@ -624,12 +709,54 @@ def test_chat_stream_rejects_cards_that_are_not_offered(
     assert events[-1]["type"] == "RUN_FINISHED"
     assert mock_completion.call_count == 2
     tool_result = json.loads(_stored(mock_conv_service, "tool")[0]["content"])
-    assert tool_result == {"error": f"Unknown card_id: {card_id}"}
+    assert tool_result["error"].startswith("These can't be asked as a quick answer now")
+
+
+@patch("src.routes.llm.acompletion", new_callable=AsyncMock)
+def test_chat_stream_rejects_a_card_about_a_person_nobody_stored(
+    mock_completion, mock_conv_service, mock_conv, profile_row
+):
+    mock_completion.side_effect = [_card_stream(_card_args(person="someone")), _text_stream("Gut.")]
+
+    client.post("/chat/stream", json=_run_input("Hallo"))
+
+    assert json.loads(_stored(mock_conv_service, "tool")[0]["content"])["error"].startswith("Unknown person: someone")
+
+
+@patch("src.routes.llm.acompletion", new_callable=AsyncMock)
+def test_chat_stream_checks_a_card_against_what_an_earlier_write_left_open(
+    mock_completion, mock_conv_service, mock_conv, profile_row, validation_engine
+):
+    validation_engine.side_effect = [_section("marital_status"), _section("partner.legal_gender")]
+    write = SimpleNamespace(
+        index=0, id="call_write", function=SimpleNamespace(name="update_user_data", arguments='{"updates": {}}')
+    )
+    card = SimpleNamespace(
+        index=1,
+        id="call_card",
+        function=SimpleNamespace(
+            name="show_card",
+            arguments=json.dumps(
+                _card_args(
+                    ["legal_gender"],
+                    person="partner",
+                    option_labels={"legal_gender": {"Male": "Mann", "Female": "Frau", "Diverse": "Divers"}},
+                )
+            ),
+        ),
+    )
+    mock_completion.return_value = _stream(SimpleNamespace(content=None, tool_calls=[write, card]))
+
+    with patch("src.routes.llm.update_user_data", new_callable=AsyncMock, return_value={"status": "success"}):
+        response = client.post("/chat/stream", json=_run_input("Ich bin verheiratet"))
+
+    assert [e["toolCallId"] for e in _events(response) if e["type"] == "TOOL_CALL_CHUNK"] == ["call_card"]
+    assert validation_engine.call_count == 2
 
 
 @patch("src.routes.llm.acompletion", new_callable=AsyncMock)
 def test_chat_stream_lets_the_model_fix_missing_card_texts(mock_completion, mock_conv_service, mock_conv, profile_row):
-    incomplete = _card_args(labels={"first_name": "Vorname"})
+    incomplete = _card_args(labels={"has_guardian": "Betreuer"})
     mock_completion.side_effect = [
         _card_stream(incomplete, call_id="call_1"),
         _card_stream(_card_args(), call_id="call_2"),
@@ -639,7 +766,7 @@ def test_chat_stream_lets_the_model_fix_missing_card_texts(mock_completion, mock
 
     error = json.loads(_stored(mock_conv_service, "tool")[0]["content"])["error"]
     assert error.startswith("Fix the card texts and call show_card again")
-    assert "labels.last_name" in error
+    assert "labels.has_custodian" in error
     card_events = [e for e in _events(response) if e["type"] == "TOOL_CALL_CHUNK"]
     assert [e["toolCallId"] for e in card_events] == ["call_2"]
 
@@ -683,32 +810,68 @@ _OPEN_CARD_CONTEXT = [
 ]
 
 
+@patch("src.routes.llm.acompletion", new_callable=AsyncMock)
+def test_chat_stream_saves_a_card_about_the_partner_onto_the_partner(
+    mock_completion, mock_conv_service, mock_conv, profile_row
+):
+    profile_row.marital_status = "Married"
+    card = _card_args(["legal_gender"], person="partner")
+    mock_conv_service.get_conversation_context.return_value = [
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [{"id": "c", "function": {"name": "show_card", "arguments": json.dumps(card)}}],
+        }
+    ]
+    mock_completion.return_value = _text_stream("Danke.")
+
+    response = client.post("/chat/stream", json=_card_answer_input("c", {"legal_gender": "Female"}))
+
+    assert response.status_code == 200
+    [partner] = profile_row.associated_persons
+    assert (partner.association_type, partner.legal_gender) == ("Spouse", "Female")
+    assert profile_row.legal_gender is None
+
+
+@patch("src.routes.llm.acompletion", new_callable=AsyncMock)
+def test_chat_stream_offers_a_card_for_the_partners_open_choices(
+    mock_completion, mock_conv_service, mock_conv, profile_row, validation_engine
+):
+    validation_engine.return_value = _section("partner.legal_gender")
+    mock_completion.return_value = _text_stream("Und Ihre Frau?")
+
+    client.post("/chat/stream", json=_run_input("Weiter"))
+
+    assert _quick_answers(mock_completion) == "their partner: legal_gender"
+
+
 @patch("src.routes.llm.write_profile_payload", wraps=write_profile_payload)
 @patch("src.routes.llm.acompletion", new_callable=AsyncMock)
 def test_chat_stream_saves_a_card_answer_and_continues(
     mock_completion, mock_write, mock_conv_service, mock_conv, profile_row, validation_engine
 ):
     mock_conv_service.get_conversation_context.return_value = _OPEN_CARD_CONTEXT
-    validation_engine.return_value = {"next_step": "step_applicant_dob"}
-    mock_completion.return_value = _text_stream("Danke, Anna.")
+    validation_engine.return_value = _section("marital_status")
+    mock_completion.return_value = _text_stream("Danke.")
 
     response = client.post(
-        "/chat/stream", json=_card_answer_input("call_open", {"first_name": "Anna", "last_name": "Klar"})
+        "/chat/stream",
+        json=_card_answer_input("call_open", {"has_guardian": False, "has_custodian": True}),
     )
 
     assert response.status_code == 200
-    assert (profile_row.first_name, profile_row.last_name) == ("Anna", "Klar")
+    assert (profile_row.has_guardian, profile_row.has_custodian) == (False, True)
     mock_write.assert_called_once()
-    assert _streamed_text(_events(response)) == "Danke, Anna."
+    assert _streamed_text(_events(response)) == "Danke."
     stored = [c.kwargs for c in mock_conv_service.add_message.call_args_list]
     assert stored[0]["role"].value == "tool"
     assert json.loads(stored[0]["content"]) == {
-        "card_id": "step_applicant_name",
-        "saved": {"first_name": "Anna", "last_name": "Klar"},
+        "card_id": CARD_ID,
+        "saved": {"has_guardian": False, "has_custodian": True},
     }
     assert stored[0]["metadata"] == {"tool_call_id": "call_open", "name": "show_card"}
     assert not any(s["role"].value == "user" for s in stored)
-    assert _offered_card(mock_completion) == "step_applicant_dob"
+    assert _quick_answers(mock_completion) == "the user: marital_status"
 
 
 @patch("src.routes.llm.acompletion", new_callable=AsyncMock)
@@ -719,33 +882,19 @@ def test_chat_stream_rejects_a_card_answer_the_validation_engine_rejects(
     profile_values.side_effect = _IBAN_REJECTED
 
     response = client.post(
-        "/chat/stream", json=_card_answer_input("call_open", {"first_name": "Anna", "last_name": "Klar"})
+        "/chat/stream",
+        json=_card_answer_input("call_open", {"has_guardian": False, "has_custodian": True}),
     )
 
     assert response.status_code == 422
     assert response.json()["detail"] == "iban: Invalid IBAN"
-    assert profile_row.first_name is None
+    assert profile_row.has_guardian is None
     mock_completion.assert_not_called()
-
-
-@patch("src.routes.llm.acompletion", new_callable=AsyncMock)
-def test_chat_stream_offers_an_answered_card_again_while_the_validation_engine_stops_there(
-    mock_completion, mock_conv_service, mock_conv, profile_row
-):
-    mock_conv_service.get_conversation_context.return_value = [
-        {"role": "tool", "name": "show_card", "content": json.dumps({"card_id": "step_applicant_name", "saved": {}})}
-    ]
-    mock_completion.return_value = _text_stream("Weiter geht's.")
-
-    client.post("/chat/stream", json=_run_input("Weiter"))
-
-    assert _offered_card(mock_completion) == "step_applicant_name"
-    assert "not complete yet" in mock_completion.call_args.kwargs["messages"][0]["content"]
 
 
 @pytest.mark.parametrize(
     "values",
-    [{"first_name": "Anna"}, {"iban": "DE00"}, {"first_name": 5, "last_name": "Klar"}, "Anna"],
+    [{"has_guardian": True}, {"iban": "DE00"}, {"has_guardian": "ja", "has_custodian": True}, "Anna"],
     ids=["missing field", "foreign field", "wrong type", "no object"],
 )
 def test_chat_stream_rejects_an_invalid_card_answer(values, mock_conv_service, mock_conv, profile_row):
@@ -755,7 +904,7 @@ def test_chat_stream_rejects_an_invalid_card_answer(values, mock_conv_service, m
 
     assert response.status_code == 422
     mock_conv_service.add_message.assert_not_called()
-    assert profile_row.first_name is None
+    assert profile_row.has_guardian is None
 
 
 @pytest.mark.parametrize(
@@ -770,7 +919,7 @@ def test_chat_stream_rejects_an_answer_without_its_open_card(context, mock_conv_
     mock_conv_service.get_conversation_context.return_value = context
     tool_call_id = "call_other" if len(context) == 2 else "call_open"
 
-    response = client.post("/chat/stream", json=_card_answer_input(tool_call_id, {"first_name": "Anna"}))
+    response = client.post("/chat/stream", json=_card_answer_input(tool_call_id, {"has_guardian": True}))
 
     assert response.status_code == 409
     mock_conv_service.add_message.assert_not_called()
@@ -795,8 +944,102 @@ async def test_update_user_data_updates_users_table(mock_db):
     mock_db.commit.assert_called_once()
 
 
+def _user_with_ingrid(mock_db) -> tuple[DbUser, AssociatedPersons]:
+    ingrid = AssociatedPersons(
+        id=uuid.uuid4(),
+        association_type=AssociationType.SPOUSE,
+        first_name="Ingrid",
+        date_of_birth=date(1949, 11, 3),
+        sort_order=0,
+    )
+    user = DbUser(id=uuid.uuid4())
+    user.associated_persons = [ingrid]
+    mock_db.get.return_value = user
+    return user, ingrid
+
+
+_HELMUT_LOGIN = AuthUser(user_id="auth-id", user_name="1234567890", session_id="session-id", is_authenticated=True)
+
+
 @pytest.mark.asyncio
-async def test_update_user_data_unknown_field(mock_db):
+async def test_update_user_data_changes_a_person_in_place(mock_db):
+    user, ingrid = _user_with_ingrid(mock_db)
+    update = {"associated_persons": [{"id": str(ingrid.id), "previous_benefits_ref_no": "GS-TS-2021-4471"}]}
+
+    result = await update_user_data(update, _HELMUT_LOGIN, mock_db, MagicMock())
+
+    assert result["status"] == "success"
+    assert user.associated_persons == [ingrid]
+    assert (ingrid.previous_benefits_ref_no, ingrid.date_of_birth) == ("GS-TS-2021-4471", date(1949, 11, 3))
+
+
+@pytest.mark.asyncio
+async def test_update_user_data_needs_an_id_when_a_first_name_fits_several_people(mock_db):
+    user, _ = _user_with_ingrid(mock_db)
+    child = AssociatedPersons(
+        id=uuid.uuid4(), association_type=AssociationType.CHILD, first_name="Ingrid", sort_order=1
+    )
+    user.associated_persons.append(child)
+
+    ambiguous = await update_user_data(
+        {"associated_persons": [{"first_name": "Ingrid", "birth_name": "Klar"}]}, _HELMUT_LOGIN, mock_db, MagicMock()
+    )
+    by_type = await update_user_data(
+        {"associated_persons": [{"first_name": "Ingrid", "association_type": "Child", "birth_name": "Klar"}]},
+        _HELMUT_LOGIN,
+        mock_db,
+        MagicMock(),
+    )
+
+    assert "several people are named" in ambiguous["error"]
+    assert by_type["status"] == "success"
+    assert child.birth_name == "Klar" and user.associated_persons[0].birth_name is None
+
+
+@pytest.mark.asyncio
+async def test_update_user_data_adds_a_person_without_id_and_keeps_the_others(mock_db):
+    user, ingrid = _user_with_ingrid(mock_db)
+
+    await update_user_data(
+        {"associated_persons": [{"association_type": "Child", "first_name": "Jan"}]},
+        _HELMUT_LOGIN,
+        mock_db,
+        MagicMock(),
+    )
+
+    assert [(p.first_name, p.sort_order) for p in user.associated_persons] == [("Ingrid", 0), ("Jan", 1)]
+
+
+@pytest.mark.asyncio
+async def test_update_user_data_matches_a_partner_sent_without_id(mock_db):
+    user, ingrid = _user_with_ingrid(mock_db)
+    update = {"associated_persons": [{"association_type": "Spouse", "has_guardian": False}]}
+
+    result = await update_user_data(update, _HELMUT_LOGIN, mock_db, MagicMock())
+
+    assert user.associated_persons == [ingrid]
+    assert ingrid.has_guardian is False
+    assert result["associated_persons"] == [
+        {"id": str(ingrid.id), "first_name": "Ingrid", "association_type": AssociationType.SPOUSE}
+    ]
+
+
+@pytest.mark.asyncio
+async def test_update_user_data_rejects_an_unknown_person_id(mock_db):
+    _user_with_ingrid(mock_db)
+
+    result = await update_user_data(
+        {"associated_persons": [{"id": str(uuid.uuid4()), "first_name": "X"}]}, _HELMUT_LOGIN, mock_db, MagicMock()
+    )
+
+    assert result["error"].startswith("associated_persons: no stored person with id")
+    mock_db.commit.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["nonexistent_field", "phone_number", "district", "monthly_expenses_total"])
+async def test_update_user_data_rejects_unknown_and_unwritable_fields(field, mock_db):
+    """phone_number is the login; district and monthly_expenses_total are derived."""
     mock_user_service = MagicMock()
     mock_user_service.get_internal_user_id.return_value = uuid.uuid4()
 
@@ -804,10 +1047,10 @@ async def test_update_user_data_unknown_field(mock_db):
         user_id="test-auth-id", user_name="1234567890", session_id="test-session-id", is_authenticated=True
     )
 
-    result = await update_user_data({"nonexistent_field": "value"}, current_user, mock_db, mock_user_service)
+    result = await update_user_data({field: "value"}, current_user, mock_db, mock_user_service)
 
-    assert "error" in result
-    assert "nonexistent_field" in result["error"]
+    assert result == {"error": f"Unknown fields: {field}"}
+    mock_db.commit.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -852,8 +1095,6 @@ async def test_update_user_data_raises_404_if_not_found(mock_db):
     mock_user_service = MagicMock()
     mock_user_service.get_internal_user_id.return_value = uuid.uuid4()
 
-    mock_db.get.return_value = None
-
     current_user = AuthUser(
         user_id="test-auth-id", user_name="1234567890", session_id="test-session-id", is_authenticated=True
     )
@@ -869,6 +1110,7 @@ async def test_get_user_data_returns_serialized_fields(mock_db):
     mock_user_service.get_internal_user_id.return_value = uuid.uuid4()
 
     mock_user = SimpleNamespace(
+        id=uuid.uuid4(),
         first_name="Anna",
         legal_gender=GenderType.FEMALE,
         date_of_birth=date(1990, 5, 15),
@@ -899,7 +1141,6 @@ async def test_get_user_data_returns_serialized_fields(mock_db):
 async def test_get_user_data_returns_error_when_user_missing(mock_db):
     mock_user_service = MagicMock()
     mock_user_service.get_internal_user_id.return_value = uuid.uuid4()
-    mock_db.get.return_value = None
 
     current_user = AuthUser(
         user_id="test-auth-id", user_name="1234567890", session_id="test-session-id", is_authenticated=True

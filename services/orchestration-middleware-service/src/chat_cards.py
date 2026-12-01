@@ -1,7 +1,7 @@
 """
-Chat cards: a step of the wizard rules shown as an input card inside the chat. The step's
-`columns` say what it asks; each input's type follows its `users` column, so the model only
-writes the texts: the question, a hint and the labels.
+Chat cards: quick answers inside the chat for the open questions with a fixed set of answers
+(`next_section`). The model picks which of them to ask together; each input's type follows its column, so the
+model only writes the texts: the question, a hint and the labels.
 """
 
 import datetime
@@ -10,11 +10,13 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 import sqlalchemy as sa
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
-from src.models import Users, UsersUpdateWithRelations
+from src.models import AssociatedPersons, Users, UsersUpdateWithRelations
 
 MAX_TEXT_LENGTH = 255
+# ISO codes, picked from the countries list the frontend fills in
+COUNTRY_COLUMNS = frozenset({"nationality", "second_nationality"})
 
 
 @dataclass(frozen=True)
@@ -52,6 +54,15 @@ def _free_input_kind(column_type: sa.types.TypeEngine) -> str:
     return next((kind for type_, kind in _KIND_BY_COLUMN_TYPE if isinstance(column_type, type_)), "text")
 
 
+def _column(name: str) -> sa.Column:
+    """A card input's column; the columns only a person has come from `associated_persons`."""
+    return (
+        Users.__table__.columns.get(name)
+        if name in Users.__table__.columns
+        else AssociatedPersons.__table__.columns[name]
+    )
+
+
 def _card_input(entry: dict) -> CardInput:
     if "income_type" in entry:
         # an income line left empty is stored as 0
@@ -59,9 +70,9 @@ def _card_input(entry: dict) -> CardInput:
         return CardInput(_income_key(income_type), "amount", optional=True, income_type=income_type)
     name = entry["column"]
     optional = entry.get("optional", False)
-    if entry.get("options_source"):
-        return CardInput(name, "select", options_source=entry["options_source"], optional=optional)
-    column_type = Users.__table__.columns[name].type
+    column_type = _column(name).type
+    if entry.get("options_source") or name in COUNTRY_COLUMNS:
+        return CardInput(name, "select", options_source=entry.get("options_source", "countries"), optional=optional)
     options = _options(entry, column_type)
     kind = entry.get("input", "choice") if options else _free_input_kind(column_type)
     max_length = getattr(column_type, "length", None) or MAX_TEXT_LENGTH
@@ -72,6 +83,45 @@ def card_inputs(step: dict) -> list[CardInput]:
     return [_card_input(entry) for entry in step.get("columns", [])]
 
 
+# a fixed set of answers is quicker to tap than to say; dates, amounts and names are answered in words
+QUICK_ANSWER_KINDS = {"choice", "select"}
+
+
+def _quick_answer(path: list[str]) -> bool:
+    table = AssociatedPersons.__table__ if "partner" in path else Users.__table__
+    return path[-1] in table.columns and card_inputs({"columns": [{"column": path[-1]}]})[0].kind in QUICK_ANSWER_KINDS
+
+
+def next_section(missing_fields: list[str]) -> Optional[dict[str, Any]]:
+    """The next PDF section's open fields, `partner.` for the partner's, and per person the ones a card can
+    ask. The engine lists missing fields in form order, so the first one's section is next."""
+    paths = [field.split(" -> ") for field in missing_fields]
+    if not paths:
+        return None
+    name = paths[0][0]
+    open_paths = [path for path in paths if path[0] == name]
+    card: dict[str, list[str]] = {"applicant": [], "partner": []}
+    for path in open_paths:
+        person = "partner" if "partner" in path else "applicant"
+        if _quick_answer(path) and path[-1] not in card[person]:
+            card[person].append(path[-1])
+    return {
+        "name": name,
+        "open": [".".join(part for part in path[1:] if part != "applicant") for path in open_paths],
+        "card": card,
+    }
+
+
+def card_step(fields: Any) -> Optional[dict[str, Any]]:
+    """The card for these fields, in the shape the cards render; None unless each is a profile column with
+    a fixed set of answers."""
+    known = {*Users.__table__.columns.keys(), *AssociatedPersons.__table__.columns.keys()}
+    if not isinstance(fields, list) or not fields or not all(isinstance(f, str) and f in known for f in fields):
+        return None
+    step = {"columns": [{"column": field} for field in dict.fromkeys(fields)]}
+    return step if all(i.kind in QUICK_ANSWER_KINDS for i in card_inputs(step)) else None
+
+
 def option_key(value: Any) -> str:
     """Options are keyed by their JSON text, so booleans read "true"/"false"."""
     if isinstance(value, bool):
@@ -80,31 +130,29 @@ def option_key(value: Any) -> str:
 
 
 APPLICATION_DONE_PROMPT = (
-    "Every card of the user's Grundsicherungsantrag is answered, so there is no card to show. If they ask to "
+    "Everything this application needs is answered, so there is nothing left to ask for it. If they ask to "
     "continue, tell them their answers are complete and that they can review them under Antrag."
 )
 
 
-def card_prompt(step_id: str, step: dict) -> str:
-    """Tells the model which card is next and which texts `show_card` needs for it."""
+def card_prompt(section: dict) -> str:
+    """The open quick answers, for whom, and the option keys `show_card` needs labels for."""
+    whose = [
+        f"{'the user' if person == 'applicant' else 'their partner'}: {', '.join(fields)}"
+        for person, fields in section["card"].items()
+        if fields
+    ]
+    if not whose:
+        return ""
+    columns = list(dict.fromkeys(field for fields in section["card"].values() for field in fields))
     lines = []
-    for i in card_inputs(step):
+    for i in card_inputs({"columns": [{"column": column} for column in columns]}):
         if i.options_source:
             detail = f"dropdown filled from the {i.options_source} list, no option labels"
-        elif i.options:
-            detail = "choice; option_labels keys: " + ", ".join(option_key(o) for o in i.options)
         else:
-            detail = i.kind
-        lines.append(f'- "{i.key}": {detail}{" (optional)" if i.optional else ""}')
-    about = step.get("description") or step.get("title", "")
-    return (
-        "When the user wants to start or continue their Grundsicherungsantrag (Grundsicherung im Alter und bei "
-        "Erwerbsminderung), or after they answered a card, show the next card with `show_card` instead of asking "
-        "in text, with one short sentence before it.\n"
-        f'Next card: card_id "{step_id}" - {step.get("title", "")}: {about}\n'
-        "Write the question, an optional hint, a label for each input key and a label for each option value:\n"
-        + "\n".join(lines)
-    )
+            detail = "choice; option_labels keys: " + ", ".join(option_key(o) for o in i.options)
+        lines.append(f'- "{i.key}": {detail}')
+    return f"Open quick answers - {'; '.join(whose)}\n" + "\n".join(lines)
 
 
 def _text_errors(value: Any, name: str, required: bool = True) -> list[str]:
@@ -157,9 +205,11 @@ def _matches_kind(card_input: CardInput, value: Any) -> bool:
     return isinstance(value, str) and 0 < len(value) <= card_input.max_length
 
 
-def validate_card_answer(step: dict, values: Any) -> tuple[Optional[UsersUpdateWithRelations], list[str]]:
-    """Checks a submitted card against its step and the profile schema; income lines become
-    `income_entries` rows."""
+def validate_card_answer(
+    step: dict, values: Any, schema: type[BaseModel] = UsersUpdateWithRelations
+) -> tuple[Optional[BaseModel], list[str]]:
+    """Checks a submitted card against its step and `schema`, the applicant's columns unless it is about
+    another person; income lines become `income_entries` rows."""
     if not isinstance(values, dict):
         return None, ["values must be an object"]
     values = {key: value.strip() if isinstance(value, str) else value for key, value in values.items()}
@@ -180,6 +230,6 @@ def validate_card_answer(step: dict, values: Any) -> tuple[Optional[UsersUpdateW
             {"income_type": i.income_type, "monthly_amount": values.get(i.key) or 0} for i in income
         ]
     try:
-        return UsersUpdateWithRelations.model_validate(payload), []
+        return schema.model_validate(payload), []
     except ValidationError as error:
         return None, [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors()]

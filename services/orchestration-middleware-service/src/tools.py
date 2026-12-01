@@ -67,12 +67,26 @@ AVAILABLE_TOOLS = [
         "type": "function",
         "function": {
             "name": SHOW_CARD_TOOL_NAME,
-            "description": "Shows the user the next card of their Grundsicherung application inside the chat, instead of "
-            "asking in text. Only for the card the system prompt names as next; it lists the input keys to label.",
+            "description": "Shows a quick answer inside the chat, options to tap or a list to pick from, so the user "
+            "need not type. Use it while helping with an application, when you ask questions with a fixed set of "
+            "answers, with one short, natural sentence before it. Only the open quick answers the application state "
+            "lists can go on a card; put questions that belong together on one card. Ask like a person would in "
+            "conversation; not while the user is explaining something or asking you something: answer them first.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "card_id": {"type": "string", "description": "The card_id the system prompt names"},
+                    "fields": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "The open quick answers this card asks, from the application state's "
+                        "list; the ones that belong together",
+                    },
+                    "person": {
+                        "type": "string",
+                        "description": "Who the answer is about: leave it out for the user, `partner` for their "
+                        "spouse or partner, or the id of another person in the household from get_user_data. Ids are "
+                        "internal: never show them to the user",
+                    },
                     "question": {
                         "type": "string",
                         "maxLength": MAX_TEXT_LENGTH,
@@ -93,7 +107,7 @@ AVAILABLE_TOOLS = [
                         f"at most {MAX_TEXT_LENGTH} characters",
                     },
                 },
-                "required": ["card_id", "question", "labels"],
+                "required": ["fields", "question", "labels"],
             },
         },
     },

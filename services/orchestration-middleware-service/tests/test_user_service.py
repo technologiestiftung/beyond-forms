@@ -15,7 +15,13 @@ from src.models import (
     DocumentStatusType,
     UserApplications,
 )
-from src.services.user_service import ProfileValuesRejected, UserService, check_profile_values, write_profile_payload
+from src.services.user_service import (
+    ProfileValuesRejected,
+    UserService,
+    check_profile_values,
+    missing_fields,
+    write_profile_payload,
+)
 
 
 def test_cleanup_missing_gcs_files():
@@ -119,6 +125,11 @@ def test_an_applicant_income_write_keeps_the_partners_row_of_the_same_type():
 
 def _engine_answer(status_code, validation_errors=None):
     return MagicMock(status_code=status_code, json=MagicMock(return_value={"validation_errors": validation_errors}))
+
+
+def test_missing_fields_is_none_for_a_form_the_engine_has_no_model_of():
+    with patch("requests.post", return_value=_engine_answer(404)):
+        assert missing_fields("antrag_wohngeld", {}) is None
 
 
 def test_check_profile_values_names_the_person_whose_value_is_rejected():
