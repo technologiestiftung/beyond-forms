@@ -180,11 +180,25 @@ def _upsert_people(user_row: DbUser, items: object) -> None:
 
 
 def _same_person(people: list[AssociatedPersons], fields: dict) -> Optional[AssociatedPersons]:
-    """The stored person a write without `id` is about: the one with that first name, or the
-    partner when it names a partner type, as there is only one."""
+    """The stored person a write without `id` is about: the one with that first name and, if the write
+    names one, that association type, or the partner when it names a partner type, as there is only one.
+    A name that still fits several people needs the `id`."""
     first_name = str(fields.get("first_name") or "").strip().lower()
     if first_name:
-        return next((p for p in people if (p.first_name or "").strip().lower() == first_name), None)
+        association_type = fields.get("association_type")
+        matches = [
+            p
+            for p in people
+            if (p.first_name or "").strip().lower() == first_name
+            and (association_type is None or p.association_type == association_type)
+        ]
+        if len(matches) > 1:
+            raise ProfileWriteError(
+                f"associated_persons: several people are named {first_name!r}. Send the `id` of the one you mean, "
+                "from get_user_data; if the conversation does not tell which, ask the user how they are related. "
+                "Ids are internal: never show them to the user."
+            )
+        return matches[0] if matches else None
     if fields.get("association_type") in PARTNER_TYPES:
         return next((p for p in people if p.association_type in PARTNER_TYPES), None)
     return None
@@ -430,11 +444,17 @@ async def _next_card(form_content: Optional[dict], form_types: list[str]) -> tup
     return section, prompt + card_prompt(section)
 
 
-def _card_view(tool_call: dict, section: Optional[dict], already_shown: bool) -> tuple[Optional[dict], Optional[str]]:
+def _card_view(
+    tool_call: dict, section: Optional[dict], already_shown: bool, person_ids: frozenset[str] = frozenset()
+) -> tuple[Optional[dict], Optional[str]]:
+    """The card the model asks for, if its fields are open quick answers. The form lists them for the user and
+    the partner; another stored person, whom the form does not ask about, may get any quick answer."""
     if already_shown:
         return None, "Only one card can be shown per answer."
     args = _tool_args(tool_call)
     fields, person = args.get("fields"), args.get("person") or "applicant"
+    if person not in ("applicant", "partner") and person not in person_ids:
+        return None, f"Unknown person: {person}. Leave `person` out for the user, or use `partner` or a stored id."
     step = card_step(fields)
     open_for = (section or {}).get("card", {}).get(person)
     if section is None or step is None or (open_for is not None and not set(fields) <= set(open_for)):
@@ -613,6 +633,7 @@ async def handle_chat_stream(
 
         open_section, application_state = await _next_card(form_content, form_types)
         messages = _prepare_chat_messages(context_messages, application_state)
+        state_message = messages[-1] if application_state else None
 
         for round_num in range(1, MAX_TOOL_CALL_ROUNDS + 1):
             message_id = str(uuid.uuid4())
@@ -675,10 +696,16 @@ async def handle_chat_stream(
 
                 card_call = None
                 card_view = None
+                state_changed = False
                 for tool_call in tool_calls_list:
                     function_name = tool_call["function"]["name"]
                     if function_name == SHOW_CARD_TOOL_NAME:
-                        view, card_error = _card_view(tool_call, open_section, already_shown=card_call is not None)
+                        person_ids = (
+                            frozenset(str(p.id) for p in user_row.associated_persons) if user_row else frozenset()
+                        )
+                        view, card_error = _card_view(
+                            tool_call, open_section, already_shown=card_call is not None, person_ids=person_ids
+                        )
                         if view is not None:
                             # answered by the user's click, so it gets no result here
                             card_call, card_view = tool_call, view
@@ -686,6 +713,16 @@ async def handle_chat_stream(
                         result = {"error": card_error}
                     else:
                         result = await _run_server_tool(tool_name_to_function_dict, tool_call)
+                        # later calls of this list, and the next round, see what the write left open
+                        if (
+                            function_name == "update_user_data"
+                            and user_row is not None
+                            and result.get("status") == "success"
+                        ):
+                            open_section, application_state = await _next_card(
+                                profile_tree(user_row), _form_types(user_row)
+                            )
+                            state_changed = True
 
                     tool_content = json.dumps(result, default=str)
                     conv_service.add_message(
@@ -703,6 +740,13 @@ async def handle_chat_stream(
                             "content": tool_content,
                         },
                     )
+
+                if state_changed:
+                    # after the tool results, which Gemini wants right behind their calls
+                    messages[:] = [m for m in messages if m is not state_message]
+                    state_message = {"role": "user", "content": application_state} if application_state else None
+                    if state_message is not None:
+                        messages.append(state_message)
 
                 if card_call is not None:
                     yield encoder.encode(

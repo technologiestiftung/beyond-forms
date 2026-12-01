@@ -713,6 +713,48 @@ def test_chat_stream_rejects_cards_that_are_not_offered(
 
 
 @patch("src.routes.llm.acompletion", new_callable=AsyncMock)
+def test_chat_stream_rejects_a_card_about_a_person_nobody_stored(
+    mock_completion, mock_conv_service, mock_conv, profile_row
+):
+    mock_completion.side_effect = [_card_stream(_card_args(person="someone")), _text_stream("Gut.")]
+
+    client.post("/chat/stream", json=_run_input("Hallo"))
+
+    assert json.loads(_stored(mock_conv_service, "tool")[0]["content"])["error"].startswith("Unknown person: someone")
+
+
+@patch("src.routes.llm.acompletion", new_callable=AsyncMock)
+def test_chat_stream_checks_a_card_against_what_an_earlier_write_left_open(
+    mock_completion, mock_conv_service, mock_conv, profile_row, validation_engine
+):
+    validation_engine.side_effect = [_section("marital_status"), _section("partner.legal_gender")]
+    write = SimpleNamespace(
+        index=0, id="call_write", function=SimpleNamespace(name="update_user_data", arguments='{"updates": {}}')
+    )
+    card = SimpleNamespace(
+        index=1,
+        id="call_card",
+        function=SimpleNamespace(
+            name="show_card",
+            arguments=json.dumps(
+                _card_args(
+                    ["legal_gender"],
+                    person="partner",
+                    option_labels={"legal_gender": {"Male": "Mann", "Female": "Frau", "Diverse": "Divers"}},
+                )
+            ),
+        ),
+    )
+    mock_completion.return_value = _stream(SimpleNamespace(content=None, tool_calls=[write, card]))
+
+    with patch("src.routes.llm.update_user_data", new_callable=AsyncMock, return_value={"status": "success"}):
+        response = client.post("/chat/stream", json=_run_input("Ich bin verheiratet"))
+
+    assert [e["toolCallId"] for e in _events(response) if e["type"] == "TOOL_CALL_CHUNK"] == ["call_card"]
+    assert validation_engine.call_count == 2
+
+
+@patch("src.routes.llm.acompletion", new_callable=AsyncMock)
 def test_chat_stream_lets_the_model_fix_missing_card_texts(mock_completion, mock_conv_service, mock_conv, profile_row):
     incomplete = _card_args(labels={"has_guardian": "Betreuer"})
     mock_completion.side_effect = [
@@ -929,6 +971,29 @@ async def test_update_user_data_changes_a_person_in_place(mock_db):
     assert result["status"] == "success"
     assert user.associated_persons == [ingrid]
     assert (ingrid.previous_benefits_ref_no, ingrid.date_of_birth) == ("GS-TS-2021-4471", date(1949, 11, 3))
+
+
+@pytest.mark.asyncio
+async def test_update_user_data_needs_an_id_when_a_first_name_fits_several_people(mock_db):
+    user, _ = _user_with_ingrid(mock_db)
+    child = AssociatedPersons(
+        id=uuid.uuid4(), association_type=AssociationType.CHILD, first_name="Ingrid", sort_order=1
+    )
+    user.associated_persons.append(child)
+
+    ambiguous = await update_user_data(
+        {"associated_persons": [{"first_name": "Ingrid", "birth_name": "Klar"}]}, _HELMUT_LOGIN, mock_db, MagicMock()
+    )
+    by_type = await update_user_data(
+        {"associated_persons": [{"first_name": "Ingrid", "association_type": "Child", "birth_name": "Klar"}]},
+        _HELMUT_LOGIN,
+        mock_db,
+        MagicMock(),
+    )
+
+    assert "several people are named" in ambiguous["error"]
+    assert by_type["status"] == "success"
+    assert child.birth_name == "Klar" and user.associated_persons[0].birth_name is None
 
 
 @pytest.mark.asyncio

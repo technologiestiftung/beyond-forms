@@ -84,7 +84,8 @@ AVAILABLE_TOOLS = [
                     "person": {
                         "type": "string",
                         "description": "Who the answer is about: leave it out for the user, `partner` for their "
-                        "spouse or partner, or the id of another person in the household",
+                        "spouse or partner, or the id of another person in the household from get_user_data. Ids are "
+                        "internal: never show them to the user",
                     },
                     "question": {
                         "type": "string",
