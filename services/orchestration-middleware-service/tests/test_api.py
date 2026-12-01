@@ -15,7 +15,7 @@ from beyondforms.auth import User as AuthUser, get_current_user, require_authent
 from src.routes.llm import update_user_data, get_user_data, get_conversation_service
 from src.services.user_service import ProfileValuesRejected, get_user_service, write_profile_payload
 from src.services.conversation_service import ConversationService
-from src.models import Users as DbUser, GenderType
+from src.models import AssociatedPersons, AssociationType, Users as DbUser, GenderType
 from src.db import get_db
 from src.main import app
 from src.tools import AVAILABLE_TOOLS
@@ -864,8 +864,79 @@ async def test_update_user_data_updates_users_table(mock_db):
     mock_db.commit.assert_called_once()
 
 
+def _user_with_ingrid(mock_db) -> tuple[DbUser, AssociatedPersons]:
+    ingrid = AssociatedPersons(
+        id=uuid.uuid4(),
+        association_type=AssociationType.SPOUSE,
+        first_name="Ingrid",
+        date_of_birth=date(1949, 11, 3),
+        sort_order=0,
+    )
+    user = DbUser(id=uuid.uuid4())
+    user.associated_persons = [ingrid]
+    mock_db.get.return_value = user
+    return user, ingrid
+
+
+_HELMUT_LOGIN = AuthUser(user_id="auth-id", user_name="1234567890", session_id="session-id", is_authenticated=True)
+
+
 @pytest.mark.asyncio
-async def test_update_user_data_unknown_field(mock_db):
+async def test_update_user_data_changes_a_person_in_place(mock_db):
+    user, ingrid = _user_with_ingrid(mock_db)
+    update = {"associated_persons": [{"id": str(ingrid.id), "previous_benefits_ref_no": "GS-TS-2021-4471"}]}
+
+    result = await update_user_data(update, _HELMUT_LOGIN, mock_db, MagicMock())
+
+    assert result["status"] == "success"
+    assert user.associated_persons == [ingrid]
+    assert (ingrid.previous_benefits_ref_no, ingrid.date_of_birth) == ("GS-TS-2021-4471", date(1949, 11, 3))
+
+
+@pytest.mark.asyncio
+async def test_update_user_data_adds_a_person_without_id_and_keeps_the_others(mock_db):
+    user, ingrid = _user_with_ingrid(mock_db)
+
+    await update_user_data(
+        {"associated_persons": [{"association_type": "Child", "first_name": "Jan"}]},
+        _HELMUT_LOGIN,
+        mock_db,
+        MagicMock(),
+    )
+
+    assert [(p.first_name, p.sort_order) for p in user.associated_persons] == [("Ingrid", 0), ("Jan", 1)]
+
+
+@pytest.mark.asyncio
+async def test_update_user_data_matches_a_partner_sent_without_id(mock_db):
+    user, ingrid = _user_with_ingrid(mock_db)
+    update = {"associated_persons": [{"association_type": "Spouse", "has_guardian": False}]}
+
+    result = await update_user_data(update, _HELMUT_LOGIN, mock_db, MagicMock())
+
+    assert user.associated_persons == [ingrid]
+    assert ingrid.has_guardian is False
+    assert result["associated_persons"] == [
+        {"id": str(ingrid.id), "first_name": "Ingrid", "association_type": AssociationType.SPOUSE}
+    ]
+
+
+@pytest.mark.asyncio
+async def test_update_user_data_rejects_an_unknown_person_id(mock_db):
+    _user_with_ingrid(mock_db)
+
+    result = await update_user_data(
+        {"associated_persons": [{"id": str(uuid.uuid4()), "first_name": "X"}]}, _HELMUT_LOGIN, mock_db, MagicMock()
+    )
+
+    assert result["error"].startswith("associated_persons: no stored person with id")
+    mock_db.commit.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["nonexistent_field", "phone_number", "district", "monthly_expenses_total"])
+async def test_update_user_data_rejects_unknown_and_unwritable_fields(field, mock_db):
+    """phone_number is the login; district and monthly_expenses_total are derived."""
     mock_user_service = MagicMock()
     mock_user_service.get_internal_user_id.return_value = uuid.uuid4()
 
@@ -873,10 +944,10 @@ async def test_update_user_data_unknown_field(mock_db):
         user_id="test-auth-id", user_name="1234567890", session_id="test-session-id", is_authenticated=True
     )
 
-    result = await update_user_data({"nonexistent_field": "value"}, current_user, mock_db, mock_user_service)
+    result = await update_user_data({field: "value"}, current_user, mock_db, mock_user_service)
 
-    assert "error" in result
-    assert "nonexistent_field" in result["error"]
+    assert result == {"error": f"Unknown fields: {field}"}
+    mock_db.commit.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -921,8 +992,6 @@ async def test_update_user_data_raises_404_if_not_found(mock_db):
     mock_user_service = MagicMock()
     mock_user_service.get_internal_user_id.return_value = uuid.uuid4()
 
-    mock_db.get.return_value = None
-
     current_user = AuthUser(
         user_id="test-auth-id", user_name="1234567890", session_id="test-session-id", is_authenticated=True
     )
@@ -938,6 +1007,7 @@ async def test_get_user_data_returns_serialized_fields(mock_db):
     mock_user_service.get_internal_user_id.return_value = uuid.uuid4()
 
     mock_user = SimpleNamespace(
+        id=uuid.uuid4(),
         first_name="Anna",
         legal_gender=GenderType.FEMALE,
         date_of_birth=date(1990, 5, 15),
@@ -968,7 +1038,6 @@ async def test_get_user_data_returns_serialized_fields(mock_db):
 async def test_get_user_data_returns_error_when_user_missing(mock_db):
     mock_user_service = MagicMock()
     mock_user_service.get_internal_user_id.return_value = uuid.uuid4()
-    mock_db.get.return_value = None
 
     current_user = AuthUser(
         user_id="test-auth-id", user_name="1234567890", session_id="test-session-id", is_authenticated=True

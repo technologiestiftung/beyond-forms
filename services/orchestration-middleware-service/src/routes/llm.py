@@ -10,21 +10,27 @@ import uuid
 from fastapi import APIRouter, Body, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
-from pydantic import BaseModel
+from pydantic import ValidationError
+from pydantic.fields import FieldInfo
 from sqlalchemy.orm import Session
 from litellm import acompletion
 import logging
 
 from src.db import get_db
 from src.models import (
+    AssetEntriesCreate,
     AssociatedPersons,
     AssociatedPersonsCreate,
     AssociatedPersonsUpdate,
     AssociationType,
+    BenefitClaimEntriesCreate,
     ChatMessageRoleType,
+    ExpenseEntriesCreate,
+    IncomeEntriesCreate,
     MaritalStatusType,
     Users as DbUser,
-    UsersUpdateWithRelations,
+    UsersPublicWithRelations,
+    UsersUpdate,
 )
 from src.prompts import SYSTEM_PROMPT, generate_tool_usage_prompt
 from src.services.user_service import (
@@ -58,7 +64,17 @@ from ag_ui.encoder import EventEncoder
 from ag_ui.core.types import RunAgentInput
 
 
-_USER_FIELD_NAMES: frozenset[str] = frozenset(UsersUpdateWithRelations.model_fields)
+_USER_FIELDS = UsersUpdate.model_fields
+_RELATION_DESCRIPTIONS = {
+    "associated_persons": "Everyone besides the applicant who bears on the application: household members, plus "
+    "a spouse or partner even if they live elsewhere. To change a stored person, send its `id` with only the fields "
+    "that change; a person without `id` is added. Persons you leave out stay as they are.",
+    "income_entries": "One row per income line of the form, per person",
+    "expense_entries": "One row per expense line of the form, per person",
+    "asset_entries": "One row per asset line of the form, per person",
+    "benefit_claim_entries": "Benefits still being decided, and expected one-time payments",
+}
+_USER_FIELD_NAMES: frozenset[str] = frozenset(_USER_FIELDS) | RELATION_KEYS
 
 
 def _unwrap_annotation(annotation):
@@ -80,7 +96,7 @@ def _allowed_enum_values(annotation) -> str:
 
 _ENUM_ALLOWED_VALUES: dict[str, str] = {
     name: allowed
-    for name, field_info in UsersUpdateWithRelations.model_fields.items()
+    for name, field_info in _USER_FIELDS.items()
     if (allowed := _allowed_enum_values(field_info.annotation))
 }
 
@@ -134,6 +150,44 @@ def _convert_str_to_enum(enum_cls: type[enum.Enum], value: str) -> enum.Enum:
     raise ValueError(f"Invalid value '{value}'. Allowed values: {allowed}")
 
 
+def _upsert_people(user_row: DbUser, items: object) -> None:
+    """Updates the persons the model names by `id` in place and adds the ones without, so a
+    partial write never drops what is stored about a person or their money rows."""
+    if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+        raise ProfileWriteError("associated_persons: expected a list of objects")
+    stored = {str(person.id): person for person in user_row.associated_persons}
+    for item in items:
+        fields = {key: value for key, value in item.items() if key not in ("id", "sort_order")}
+        if item.get("id"):
+            person = stored.get(str(item["id"]))
+            if person is None:
+                raise ProfileWriteError(f"associated_persons: no stored person with id {item['id']}")
+        else:
+            person = _same_person(user_row.associated_persons, fields)
+        try:
+            if person is None:
+                new = AssociatedPersonsCreate.model_validate(fields).model_dump(exclude_unset=True)
+                user_row.associated_persons.append(
+                    AssociatedPersons(**new, sort_order=len(user_row.associated_persons))
+                )
+            else:
+                for key, value in AssociatedPersonsUpdate.model_validate(fields).model_dump(exclude_unset=True).items():
+                    setattr(person, key, value)
+        except ValidationError as exc:
+            raise ProfileWriteError(f"associated_persons: {exc}") from exc
+
+
+def _same_person(people: list[AssociatedPersons], fields: dict) -> Optional[AssociatedPersons]:
+    """The stored person a write without `id` is about: the one with that first name, or the
+    partner when it names a partner type, as there is only one."""
+    first_name = str(fields.get("first_name") or "").strip().lower()
+    if first_name:
+        return next((p for p in people if (p.first_name or "").strip().lower() == first_name), None)
+    if fields.get("association_type") in PARTNER_TYPES:
+        return next((p for p in people if p.association_type in PARTNER_TYPES), None)
+    return None
+
+
 def _update_user_data_sync(updates: dict, current_user: AuthUser, db: Session, user_service: UserService) -> dict:
     try:
         internal_user_id = user_service.get_internal_user_id(current_user.user_name)
@@ -146,7 +200,7 @@ def _update_user_data_sync(updates: dict, current_user: AuthUser, db: Session, u
         if col_name in _USER_FIELD_NAMES:
             if isinstance(value, str) and col_name in _ENUM_ALLOWED_VALUES:
                 try:
-                    annotation = _unwrap_annotation(UsersUpdateWithRelations.model_fields[col_name].annotation)
+                    annotation = _unwrap_annotation(_USER_FIELDS[col_name].annotation)
                     converted = _convert_str_to_enum(annotation, value)
                     value = converted
                 except ValueError as e:
@@ -178,7 +232,9 @@ def _update_user_data_sync(updates: dict, current_user: AuthUser, db: Session, u
     try:
         for key, value in ordered_profile_items(updates_by_table):
             try:
-                if not apply_profile_key(user_row, key, value):
+                if key == "associated_persons":
+                    _upsert_people(user_row, value)
+                elif not apply_profile_key(user_row, key, value):
                     setattr(user_row, key, value)
             except ProfileWriteError as e:
                 db.rollback()
@@ -191,6 +247,11 @@ def _update_user_data_sync(updates: dict, current_user: AuthUser, db: Session, u
     return {
         "status": "success",
         "message": "User data updated successfully",
+        # the ids a later write needs to change a person
+        "associated_persons": [
+            {"id": str(p.id), "first_name": p.first_name, "association_type": p.association_type}
+            for p in user_row.associated_persons
+        ],
     }
 
 
@@ -210,19 +271,19 @@ def _get_user_data_sync(current_user: AuthUser, db: Session, user_service: UserS
     user_row = db.get(DbUser, internal_user_id)
     if user_row is None:
         return {"error": "User not found in the database."}
-    return UsersUpdateWithRelations.model_validate(user_row).model_dump(mode="json")
+    return UsersPublicWithRelations.model_validate(user_row).model_dump(mode="json")
 
 
 async def get_user_data(current_user: AuthUser, db: Session, user_service: UserService) -> dict:
     return await asyncio.to_thread(_get_user_data_sync, current_user, db, user_service)
 
 
-def _field_lines(model: type[BaseModel], indent: str = "  ") -> list[str]:
+def _field_lines(fields: dict[str, FieldInfo], indent: str = "  ") -> list[str]:
     """One `name: type` line per field, with enum values and descriptions spelled out.
     A field the model rejects unless it is present is marked required, so a caller told
     to not guess field names actually has enough to construct a valid value."""
     lines: list[str] = []
-    for name, field_info in sorted(model.model_fields.items()):
+    for name, field_info in sorted(fields.items()):
         annotation = field_info.annotation
         type_label = annotation.__name__ if isinstance(annotation, type) else str(annotation)
         line = f"{indent}{name}: {type_label}"
@@ -242,13 +303,24 @@ async def get_user_table_schema() -> str:
     Returns the full schema for user-related tables.
     Enum fields include their allowed values.
 
-    `associated_persons` is a nested list, so its own fields are spelled out too —
-    without them a caller cannot know that `association_type` is mandatory, and every
-    write it attempts is rejected.
+    The nested lists spell out their own fields too: without them a caller cannot know
+    that `association_type` or `income_type` is mandatory, and every write it attempts is
+    rejected.
     """
-    schema = "Table 'users':\n" + "\n".join(_field_lines(UsersUpdateWithRelations))
-    person_fields = "\n".join(_field_lines(AssociatedPersonsCreate))
-    return f"{schema}\n\nEach entry of 'associated_persons' is an object with these fields:\n{person_fields}"
+    relations = [f"  {name}: list — {description}" for name, description in _RELATION_DESCRIPTIONS.items()]
+    schema = "Table 'users':\n" + "\n".join(sorted(_field_lines(_USER_FIELDS) + relations))
+    items = {
+        "associated_persons": AssociatedPersonsCreate,
+        "income_entries": IncomeEntriesCreate,
+        "expense_entries": ExpenseEntriesCreate,
+        "asset_entries": AssetEntriesCreate,
+        "benefit_claim_entries": BenefitClaimEntriesCreate,
+    }
+    lists = [
+        f"Each entry of '{name}' is an object with these fields:\n" + "\n".join(_field_lines(item.model_fields))
+        for name, item in items.items()
+    ]
+    return "\n\n".join([schema, *lists])
 
 
 async def check_progress_status(current_user: AuthUser = Depends(get_current_user)) -> dict:
