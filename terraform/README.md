@@ -51,6 +51,7 @@ Secrets are declared without payloads in [secrets.tf](secrets.tf). When you depl
 - `GEMINI_API_KEY`
 - `GOAUTHENTIK_KEY_PRIV` (Authentik signing private key)
 - `GOAUTHENTIK_KEY_PUB` (Authentik signing public certificate)
+- `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` (Langfuse project API keys; the middleware and document intelligence deploys mount them, so they need a version before the first deploy)
 
 ---
 
@@ -79,7 +80,7 @@ Secrets are declared without payloads in [secrets.tf](secrets.tf). When you depl
    terraform apply tfplan
    ```
 5. **Populate Secrets**:
-   Go to the Secret Manager Console or use `gcloud` to add versions for the database credentials and the Authentik certs.
+   Go to the Secret Manager Console or use `gcloud` to add versions for the database credentials, the Authentik certs and the Langfuse keys, e.g. `printf '%s' "$KEY" | gcloud secrets versions add LANGFUSE_SECRET_KEY --data-file=-`.
 6. **Set up DNS nameservers**:
    Retrieve the nameservers from the output `dns_nameservers` and update your domain registrar.
 
