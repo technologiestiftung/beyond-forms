@@ -32,7 +32,7 @@ services:
     environment:
       - GOOGLE_APPLICATION_CREDENTIALS=/tmp/.config/gcloud/application_default_credentials.json
       - LLM_RETRIES=3
-      - GEMINI_MODEL_NAME=${GEMINI_MODEL_NAME:-gemini-3.7-flash}
+      - GEMINI_MODEL_NAME=${GEMINI_MODEL_NAME:-gemini-4-hydrogen}
       - GCLOUD_PROJECT=beyond-forms-staging
       # When true, skips the real Vertex AI call and returns a canned
       # extraction. Only meant for hermetic e2e runs (no GCP creds needed).
@@ -108,7 +108,7 @@ services:
       - AUTHENTIK_PUBLIC_KEY_PATH=${AUTHENTIK_PUBLIC_KEY_PATH:-/app/auth/certs/pub/oidc_public.pem}
       - ENDPOINT_VALIDATION_ENGINE=http://validation-engine:8080
       - ENDPOINT_FORMS_FILLER=http://forms-filling-service:8080
-      - GEMINI_MODEL_NAME=${GEMINI_MODEL_NAME:-gemini-3.7-flash}
+      - GEMINI_MODEL_NAME=${GEMINI_MODEL_NAME:-gemini-4-hydrogen}
       - CHAT_CONTEXT_WINDOW_SIZE=20
       - POSTGRES_USER=devuser
       - POSTGRES_PASSWORD=devpassword
@@ -176,7 +176,7 @@ services:
       - AUTHENTIK_SERVER_URL=${AUTHENTIK_SERVER_URL:-http://authentik-server:9000}
       - AUTHENTIK_PUBLIC_KEY_PATH=${AUTHENTIK_PUBLIC_KEY_PATH:-/app/auth/certs/pub/oidc_public.pem}
       - ENDPOINT_VALIDATION_ENGINE=http://validation-engine:8080
-      - GEMINI_MODEL_NAME=${GEMINI_MODEL_NAME:-gemini-3.7-flash}
+      - GEMINI_MODEL_NAME=${GEMINI_MODEL_NAME:-gemini-4-hydrogen}
       - POSTGRES_USER=devuser
       - POSTGRES_PASSWORD=devpassword
       - POSTGRES_HOST=postgres
