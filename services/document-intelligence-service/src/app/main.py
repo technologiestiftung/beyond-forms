@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Optional
 
+import litellm
 from dotenv import load_dotenv
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -30,6 +31,13 @@ from beyondforms.document_schemas.validation import (
 )
 
 load_dotenv("../../.env.local")
+
+if os.getenv("LANGFUSE_PUBLIC_KEY") and os.getenv("LANGFUSE_OTEL_HOST"):
+    # one generation per model call instead of writing onto our active span
+    os.environ.setdefault("USE_OTEL_LITELLM_REQUEST_SPAN", "true")
+    # removes an empty extra raw-request span
+    os.environ.setdefault("OTEL_SEMCONV_STABILITY_OPT_IN", "gen_ai_latest_experimental")
+    litellm.callbacks = ["langfuse_otel"]
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
@@ -244,7 +252,7 @@ async def classify(
 
 @app.post("/api/v1/stateless/extract")
 async def stateless_extract(
-    model_name: Annotated[str, Form(alias="model")],
+    model_name: Annotated[Optional[str], Form(alias="model")] = None,
     file: Optional[UploadFile] = File(None),
     gcs_uri: Annotated[Optional[str], Form(alias="gcs-uri")] = None,
     schema: Optional[str] = Form(None),
