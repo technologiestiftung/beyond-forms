@@ -12,7 +12,6 @@ from pydantic import (
     model_validator,
 )
 from pydantic_core import PydanticCustomError
-from pydantic_extra_types.iban import IBAN
 
 from beyondforms.db_schema.enums import (
     AccomodationType,
@@ -39,6 +38,7 @@ from beyondforms.db_schema.enums import (
 
 from app.domain.field_types import (
     Bic,
+    Iban,
     CoercedCountry,
     CoercedDate,
     CoercedDecimal,
@@ -357,7 +357,7 @@ class WorkCapacity(FormSection):
 class BankDetails(FormSection):
     bank_name: NonEmptyString
     account_holder: NonEmptyString
-    iban: IBAN
+    iban: Iban
     bic: Optional[Bic] = None
 
 

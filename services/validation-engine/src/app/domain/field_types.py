@@ -4,6 +4,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field, BeforeValidator, PastDate, FutureDate, StringConstraints
 from pydantic_extra_types.country import CountryAlpha2
+from pydantic_extra_types.iban import IBAN
 from pydantic_extra_types.phone_numbers import PhoneNumberValidator
 
 from app.validators.ocr_preprocessors import (
@@ -29,6 +30,16 @@ GermanLicensePlate = Annotated[
     ),
 ]
 Bic = Annotated[str, Field(pattern=r"^[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$")]
+
+
+def _require_string(value: object) -> object:
+    if not isinstance(value, str):
+        raise ValueError("Input should be a valid string")
+    return value
+
+
+# IBAN's own validator calls string methods before it checks the type, so None would crash it
+Iban = Annotated[IBAN, BeforeValidator(_require_string)]
 # Rentenversicherungsnummer: area, date of birth, initial, serial and check digit, often written with spaces
 PensionInsuranceNumber = Annotated[str, BeforeValidator(remove_whitespace), Field(pattern=r"^\d{8}[A-Z]\d{3}$")]
 
