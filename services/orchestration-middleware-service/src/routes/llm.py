@@ -3,6 +3,7 @@ import datetime
 import enum
 import json
 import typing
+import logging
 from functools import partial
 from typing import Optional
 import os
@@ -15,7 +16,7 @@ from pydantic import ValidationError
 from pydantic.fields import FieldInfo
 from sqlalchemy.orm import Session
 from litellm import acompletion
-import logging
+from langfuse import get_client, observe, propagate_attributes
 
 from src.db import get_db
 from src.models import (
@@ -50,7 +51,7 @@ from src.services.user_service import (
 )
 from src.services.conversation_service import ConversationService, get_conversation_service
 from src.services.rag_service import search_knowledge_base
-from beyondforms.auth import User as AuthUser, get_current_user, require_authenticated_user
+from beyondforms.auth import User as AuthUser, require_authenticated_user
 from src.tools import AVAILABLE_TOOLS, SHOW_CARD_TOOL_NAME
 from src.chat_cards import (
     APPLICATION_DONE_PROMPT,
@@ -123,16 +124,6 @@ def _mock_llm_kwargs() -> dict:
     if os.getenv("MOCK_LLM_RESPONSES") == "true":
         return {"mock_response": "Hallo! Wie kann ich dir heute helfen?"}
     return {}
-
-
-_USER_TABLE_NAMES = frozenset(
-    {
-        "users",
-        "user_applications",
-        "uploaded_files",
-        "user_documents",
-    }
-)
 
 
 @router.get("/llm/health")
@@ -339,26 +330,6 @@ async def get_user_table_schema() -> str:
     return "\n\n".join([schema, *lists])
 
 
-async def check_progress_status(current_user: AuthUser = Depends(get_current_user)) -> dict:
-    """
-    Check the progress status of the user's data.
-    """
-    # TODO: Implement logic to check the progress status of the user's data
-    # user_id = current_user.id
-    """
-    form_id = current_user.form_id
-    progress_percentage = get_progress_percentage(user_id, form_id)
-    missing_fields = get_missing_fields(user_id, form_id)
-    return {
-        "progress_percentage": progress_percentage,
-        "missing_fields": missing_fields,
-    }
-    """
-    return {
-        "progress_percentage": 50,
-        "missing_fields": ["name", "email"],
-    }
-
 
 async def berlin_social_services_knowledge_base(question: str) -> str:
     try:
@@ -410,11 +381,15 @@ def _load_user_row(db: Session, user_service: UserService, current_user: AuthUse
 STATE_HEADER = "[Application state of `{form_type}` from the system, not written by the user; never quote it]\n"
 
 
+DEFAULT_FORM_TYPE = "antrag_grundsicherung_im_alter"
+
+
 def _form_types(user_row: DbUser) -> list[str]:
-    """The forms of the user's open applications, the one worked on last first."""
+    """The forms of the user's open applications, the one worked on last first; without one, the default form,
+    so a new user is guided too."""
     open_applications = [a for a in user_row.user_applications if a.status == StatusType.IN_PROGRESS]
     open_applications.sort(key=lambda a: a.updated_at or datetime.datetime.min, reverse=True)
-    return list(dict.fromkeys(a.form_type for a in open_applications))
+    return list(dict.fromkeys(a.form_type for a in open_applications)) or [DEFAULT_FORM_TYPE]
 
 
 async def _next_card(form_content: Optional[dict], form_types: list[str]) -> tuple[Optional[dict], str]:
@@ -436,7 +411,7 @@ async def _next_card(form_content: Optional[dict], form_types: list[str]) -> tup
     prompt = (
         header + "This application is not complete yet. Never tell the user it is complete or that everything is "
         "recorded.\n"
-        "Still open in this part, `partner.` for the user's spouse or partner: "
+        "Still open in this part, the user's own unless marked `partner.` for their spouse or partner: "
         + ", ".join(section["open"])
         + ". Ask in everyday words, a few questions that belong together at a time. Never mention forms, fields, "
         "sections, attachments or cards; the user should feel they are talking, not filling in a form.\n"
@@ -444,11 +419,13 @@ async def _next_card(form_content: Optional[dict], form_types: list[str]) -> tup
     return section, prompt + card_prompt(section)
 
 
+@observe(name="show_card", as_type="tool", capture_input=False)
 def _card_view(
     tool_call: dict, section: Optional[dict], already_shown: bool, person_ids: frozenset[str] = frozenset()
 ) -> tuple[Optional[dict], Optional[str]]:
     """The card the model asks for, if its fields are open quick answers. The form lists them for the user and
     the partner; another stored person, whom the form does not ask about, may get any quick answer."""
+    get_client().update_current_span(input=_tool_args(tool_call))
     if already_shown:
         return None, "Only one card can be shown per answer."
     args = _tool_args(tool_call)
@@ -468,9 +445,11 @@ def _card_view(
     return view, None
 
 
+@observe(as_type="tool", capture_input=False)
 async def _run_server_tool(tool_name_to_function_dict: dict, tool_call: dict):
     function_name = tool_call["function"]["name"]
-    fn = tool_name_to_function_dict.get(function_name)
+    get_client().update_current_span(name=function_name, input=tool_call["function"]["arguments"])
+    fn =tool_name_to_function_dict.get(function_name)
     if fn is None:
         return {"error": f"Unknown function: {function_name}"}
     try:
@@ -548,7 +527,17 @@ def _save_card_answer(db: Session, user_row: Optional[DbUser], card_call: dict, 
     return json.dumps({"card_id": ",".join(fields), "saved": values}, default=str)
 
 
+def _card_text(view: dict) -> str:
+    """A shown card as the user reads it, for the trace output."""
+    lines = [view["question"]]
+    for card_input in view["inputs"]:
+        options = " / ".join(o["label"] or str(o["value"]) for o in card_input.get("options", []))
+        lines.append(f"- {card_input['label'] or card_input['field']}" + (f": {options}" if options else ""))
+    return "\n".join(lines)
+
+
 @router.post("/chat/stream")
+@observe(name="generate-chat-response", as_type="agent", capture_input=False, capture_output=False)
 async def handle_chat_stream(
     input_data: RunAgentInput = Body(...),
     db: Session = Depends(get_db),
@@ -564,6 +553,7 @@ async def handle_chat_stream(
     if is_card_answer and len(last.content) > MAX_CARD_ANSWER_LENGTH:
         raise HTTPException(status_code=422, detail="card answer is too long")
     content = last.content
+    get_client().update_current_span(input=content)
 
     conversation = conv_service.get_or_create_in_progress_conversation()
     conversation_id = conversation.id
@@ -613,164 +603,176 @@ async def handle_chat_stream(
     # not touch, so only the finished dict is handed over
     form_content = profile_tree(user_row) if user_row is not None else None
     form_types = _form_types(user_row) if user_row is not None else []
-    available_tools = AVAILABLE_TOOLS
 
     tool_name_to_function_dict = {
         "get_user_table_schema": get_user_table_schema,
         "update_user_data": partial(update_user_data, current_user=current_user, db=db, user_service=user_service),
         "get_user_data": partial(get_user_data, current_user=current_user, db=db, user_service=user_service),
-        "check_progress_status": partial(check_progress_status, current_user=current_user),
         "berlin_social_services_knowledge_base": berlin_social_services_knowledge_base,
     }
 
+    session_id = str(conversation_id)
+    user_id = str(user_row.id) if user_row is not None else None
+
     async def event_generator():
-        encoder = EventEncoder()
+        with propagate_attributes(session_id=session_id, user_id=user_id):
+            encoder = EventEncoder()
 
-        thread_id = str(conversation_id)
-        run_id = str(input_data.run_id)
+            thread_id = str(conversation_id)
+            run_id = str(input_data.run_id)
 
-        yield encoder.encode(RunStartedEvent(thread_id=thread_id, run_id=run_id))
+            yield encoder.encode(RunStartedEvent(thread_id=thread_id, run_id=run_id))
 
-        open_section, application_state = await _next_card(form_content, form_types)
-        messages = _prepare_chat_messages(context_messages, application_state)
-        state_message = messages[-1] if application_state else None
+            open_section, application_state = await _next_card(form_content, form_types)
+            messages = _prepare_chat_messages(context_messages, application_state)
+            state_message = messages[-1] if application_state else None
+            reply = ""
 
-        for round_num in range(1, MAX_TOOL_CALL_ROUNDS + 1):
-            message_id = str(uuid.uuid4())
-            accumulated_content = ""
-            tool_calls_by_index: dict[int, dict] = {}
+            for round_num in range(1, MAX_TOOL_CALL_ROUNDS + 1):
+                message_id = str(uuid.uuid4())
+                accumulated_content = ""
+                tool_calls_by_index: dict[int, dict] = {}
 
-            try:
-                stream_response = await acompletion(
-                    model="vertex_ai/" + os.getenv("GEMINI_MODEL_NAME"),
-                    reasoning_effort="low",
-                    messages=messages,
-                    tools=available_tools,
-                    # last round forces a text answer
-                    tool_choice="auto" if round_num < MAX_TOOL_CALL_ROUNDS else "none",
-                    vertex_location="global",
-                    vertex_project=os.getenv("GCLOUD_PROJECT"),
-                    stream=True,
-                    **_mock_llm_kwargs(),
-                )
-                async for chunk in stream_response:
-                    if hasattr(chunk.choices[0].delta, "content") and chunk.choices[0].delta.content:
-                        content = chunk.choices[0].delta.content
-                        accumulated_content += content
-                        yield encoder.encode(
-                            TextMessageChunkEvent(
-                                message_id=message_id,
-                                delta=content,
+                try:
+                    stream_response = await acompletion(
+                        model="vertex_ai/" + os.getenv("GEMINI_MODEL_NAME"),
+                        reasoning_effort="low",
+                        messages=messages,
+                        tools=AVAILABLE_TOOLS,
+                        # last round forces a text answer
+                        tool_choice="auto" if round_num < MAX_TOOL_CALL_ROUNDS else "none",
+                        vertex_location="global",
+                        vertex_project=os.getenv("GCLOUD_PROJECT"),
+                        stream=True,
+                        # litellm traces the call on its own span, which propagate_attributes does not reach
+                        metadata={
+                            "generation_name": "call-chat-model",
+                            "session_id": session_id,
+                            "trace_user_id": user_id,
+                        },
+                        **_mock_llm_kwargs(),
+                    )
+                    async for chunk in stream_response:
+                        if hasattr(chunk.choices[0].delta, "content") and chunk.choices[0].delta.content:
+                            content = chunk.choices[0].delta.content
+                            accumulated_content += content
+                            reply += content
+                            yield encoder.encode(
+                                TextMessageChunkEvent(
+                                    message_id=message_id,
+                                    delta=content,
+                                )
                             )
-                        )
 
-                    if hasattr(chunk.choices[0].delta, "tool_calls") and chunk.choices[0].delta.tool_calls:
-                        tool_calls = chunk.choices[0].delta.tool_calls
-                        for tool_call in tool_calls:
-                            idx = tool_call.index
-                            if idx not in tool_calls_by_index:
-                                tool_calls_by_index[idx] = {
-                                    "id": tool_call.id or "",
-                                    "function": {"name": tool_call.function.name or "", "arguments": ""},
-                                }
-                            if tool_call.function and tool_call.function.arguments:
-                                tool_calls_by_index[idx]["function"]["arguments"] += tool_call.function.arguments
-            except Exception as e:
-                logger.exception(e)
-                yield encoder.encode(RunErrorEvent(message="Streaming Error"))
-                return
+                        if hasattr(chunk.choices[0].delta, "tool_calls") and chunk.choices[0].delta.tool_calls:
+                            tool_calls = chunk.choices[0].delta.tool_calls
+                            for tool_call in tool_calls:
+                                idx = tool_call.index
+                                if idx not in tool_calls_by_index:
+                                    tool_calls_by_index[idx] = {
+                                        "id": tool_call.id or "",
+                                        "function": {"name": tool_call.function.name or "", "arguments": ""},
+                                    }
+                                if tool_call.function and tool_call.function.arguments:
+                                    tool_calls_by_index[idx]["function"]["arguments"] += tool_call.function.arguments
+                except Exception as e:
+                    logger.exception(e)
+                    yield encoder.encode(RunErrorEvent(message="Streaming Error"))
+                    return
 
-            if tool_calls_by_index:
-                tool_calls_list = [tool_calls_by_index[i] for i in sorted(tool_calls_by_index)]
-                assistant_dict: dict = {"role": "assistant", "content": accumulated_content or None}
-                assistant_dict["tool_calls"] = tool_calls_list
+                if tool_calls_by_index:
+                    tool_calls_list = [tool_calls_by_index[i] for i in sorted(tool_calls_by_index)]
+                    assistant_dict: dict = {"role": "assistant", "content": accumulated_content or None}
+                    assistant_dict["tool_calls"] = tool_calls_list
 
-                conv_service.add_message(
-                    conversation_id=conversation_id,
-                    role=ChatMessageRoleType.ASSISTANT,
-                    content=accumulated_content or None,
-                    metadata={"tool_calls": tool_calls_list},
-                )
-                db.commit()
-                messages.append(assistant_dict)
-
-                card_call = None
-                card_view = None
-                state_changed = False
-                for tool_call in tool_calls_list:
-                    function_name = tool_call["function"]["name"]
-                    if function_name == SHOW_CARD_TOOL_NAME:
-                        person_ids = (
-                            frozenset(str(p.id) for p in user_row.associated_persons) if user_row else frozenset()
-                        )
-                        view, card_error = _card_view(
-                            tool_call, open_section, already_shown=card_call is not None, person_ids=person_ids
-                        )
-                        if view is not None:
-                            # answered by the user's click, so it gets no result here
-                            card_call, card_view = tool_call, view
-                            continue
-                        result = {"error": card_error}
-                    else:
-                        result = await _run_server_tool(tool_name_to_function_dict, tool_call)
-                        # later calls of this list, and the next round, see what the write left open
-                        if (
-                            function_name == "update_user_data"
-                            and user_row is not None
-                            and result.get("status") == "success"
-                        ):
-                            open_section, application_state = await _next_card(
-                                profile_tree(user_row), _form_types(user_row)
-                            )
-                            state_changed = True
-
-                    tool_content = json.dumps(result, default=str)
                     conv_service.add_message(
                         conversation_id=conversation_id,
-                        role=ChatMessageRoleType.TOOL,
-                        content=tool_content,
-                        metadata={"tool_call_id": tool_call["id"], "name": function_name},
+                        role=ChatMessageRoleType.ASSISTANT,
+                        content=accumulated_content or None,
+                        metadata={"tool_calls": tool_calls_list},
                     )
                     db.commit()
-                    messages.append(
-                        {
-                            "role": "tool",
-                            "tool_call_id": tool_call["id"],
-                            "name": function_name,
-                            "content": tool_content,
-                        },
-                    )
+                    messages.append(assistant_dict)
 
-                if state_changed:
-                    # after the tool results, which Gemini wants right behind their calls
-                    messages[:] = [m for m in messages if m is not state_message]
-                    state_message = {"role": "user", "content": application_state} if application_state else None
-                    if state_message is not None:
-                        messages.append(state_message)
+                    card_call = None
+                    card_view = None
+                    state_changed = False
+                    for tool_call in tool_calls_list:
+                        function_name = tool_call["function"]["name"]
+                        if function_name == SHOW_CARD_TOOL_NAME:
+                            person_ids = (
+                                frozenset(str(p.id) for p in user_row.associated_persons) if user_row else frozenset()
+                            )
+                            view, card_error = _card_view(
+                                tool_call, open_section, already_shown=card_call is not None, person_ids=person_ids
+                            )
+                            if view is not None:
+                                # answered by the user's click, so it gets no result here
+                                card_call, card_view = tool_call, view
+                                continue
+                            result = {"error": card_error}
+                        else:
+                            result = await _run_server_tool(tool_name_to_function_dict, tool_call)
+                            # later calls of this list, and the next round, see what the write left open
+                            if (
+                                function_name == "update_user_data"
+                                and user_row is not None
+                                and result.get("status") == "success"
+                            ):
+                                open_section, application_state = await _next_card(
+                                    profile_tree(user_row), _form_types(user_row)
+                                )
+                                state_changed = True
 
-                if card_call is not None:
-                    yield encoder.encode(
-                        ToolCallChunkEvent(
-                            tool_call_id=card_call["id"],
-                            tool_call_name=SHOW_CARD_TOOL_NAME,
-                            parent_message_id=message_id,
-                            delta=json.dumps(card_view, default=str),
+                        tool_content = json.dumps(result, default=str)
+                        conv_service.add_message(
+                            conversation_id=conversation_id,
+                            role=ChatMessageRoleType.TOOL,
+                            content=tool_content,
+                            metadata={"tool_call_id": tool_call["id"], "name": function_name},
                         )
+                        db.commit()
+                        messages.append(
+                            {
+                                "role": "tool",
+                                "tool_call_id": tool_call["id"],
+                                "name": function_name,
+                                "content": tool_content,
+                            },
+                        )
+
+                    if state_changed:
+                        # after the tool results, which Gemini wants right behind their calls
+                        messages[:] = [m for m in messages if m is not state_message]
+                        state_message = {"role": "user", "content": application_state} if application_state else None
+                        if state_message is not None:
+                            messages.append(state_message)
+
+                    if card_call is not None:
+                        reply += ("\n\n" if reply else "") + _card_text(card_view)
+                        yield encoder.encode(
+                            ToolCallChunkEvent(
+                                tool_call_id=card_call["id"],
+                                tool_call_name=SHOW_CARD_TOOL_NAME,
+                                parent_message_id=message_id,
+                                delta=json.dumps(card_view, default=str),
+                            )
+                        )
+                        break
+                    continue
+
+                if accumulated_content:
+                    conv_service.add_message(
+                        conversation_id=conversation_id,
+                        role=ChatMessageRoleType.ASSISTANT,
+                        content=accumulated_content,
+                        metadata={},
                     )
-                    break
-                continue
+                    db.commit()
+                break
 
-            if accumulated_content:
-                conv_service.add_message(
-                    conversation_id=conversation_id,
-                    role=ChatMessageRoleType.ASSISTANT,
-                    content=accumulated_content,
-                    metadata={},
-                )
-                db.commit()
-            break
-
-        yield encoder.encode(RunFinishedEvent(thread_id=thread_id, run_id=run_id))
+            get_client().update_current_span(output=reply)
+            yield encoder.encode(RunFinishedEvent(thread_id=thread_id, run_id=run_id))
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 

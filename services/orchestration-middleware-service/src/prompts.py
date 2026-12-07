@@ -75,7 +75,6 @@ You have access to a set of registered backend functions. Use them proactively t
 - `get_user_table_schema`: Returns the exact backend property schema for the User table.
 - `update_user_data`: Saves or modifies property fields for the user in the backend database.
 - `get_user_data`: Returns all stored profile information for the user.
-- `check_progress_status`: Returns application progress and list of missing form items.
 - `berlin_social_services_knowledge_base`: Queries official documents and guidelines for Berlin social benefits.
 
 ## Tool Usage

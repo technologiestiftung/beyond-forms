@@ -5,6 +5,7 @@ import logging
 from typing import Any, Callable, Coroutine, Optional, Type, Dict
 from litellm import acompletion
 from pydantic import BaseModel
+from langfuse import observe
 
 from app.document_classifier.system_prompts import UNKNOWN_TYPE
 from beyondforms.document_schemas.validation import parse_document_fields
@@ -75,6 +76,7 @@ def clean_and_parse_llm_json(raw_response: str) -> dict:
     return json.loads(cleaned)
 
 
+@observe(name="extract-document-fields", capture_input=False)
 async def extract_data_from_document(
     base64_data: str,
     mime_type: str,
@@ -203,6 +205,7 @@ You MUST return a JSON object containing only requested properties. Set value to
             raise RuntimeError(f"Unified extraction process failed: {str(exception)}")
 
 
+@observe(name="extract-document-envelope", capture_input=False)
 async def extract_generic_envelope_from_document(
     base64_data: str,
     mime_type: str,
