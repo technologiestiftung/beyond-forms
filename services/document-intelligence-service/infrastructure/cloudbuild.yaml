@@ -10,7 +10,9 @@ steps:
       - "--platform=managed"
       - "--no-invoker-iam-check"
       - "--set-env-vars"
-      - "LLM_RETRIES=${_LLM_RETRIES},GEMINI_MODEL_NAME=${_GEMINI_MODEL_NAME},GCLOUD_PROJECT=${_GCLOUD_PROJECT}"
+      - "LLM_RETRIES=${_LLM_RETRIES},GEMINI_MODEL_NAME=${_GEMINI_MODEL_NAME},GCLOUD_PROJECT=${_GCLOUD_PROJECT},LANGFUSE_BASE_URL=${_LANGFUSE_HOST},LANGFUSE_OTEL_HOST=${_LANGFUSE_HOST},LANGFUSE_TRACING_ENVIRONMENT=${_LANGFUSE_ENVIRONMENT}"
+      - "--set-secrets"
+      - "LANGFUSE_PUBLIC_KEY=LANGFUSE_PUBLIC_KEY:latest,LANGFUSE_SECRET_KEY=LANGFUSE_SECRET_KEY:latest"
       - "--network=${_NETWORK}"
       - "--subnet=${_SUBNET}"
       - "--vpc-egress=private-ranges-only"
@@ -22,10 +24,12 @@ substitutions:
   _GCLOUD_PROJECT: "REQUIRED_INJECTED_AT_DEPLOY"
   _NETWORK: "REQUIRED_INJECTED_AT_DEPLOY"
   _SUBNET: "REQUIRED_INJECTED_AT_DEPLOY"
+  _LANGFUSE_ENVIRONMENT: "REQUIRED_INJECTED_AT_DEPLOY"
   # Non-sensitive config — kept as real defaults.
   _GCP_REGION: "europe-west10"
   _LLM_RETRIES: "3"
-  _GEMINI_MODEL_NAME: "gemini-3.7-flash"
+  _GEMINI_MODEL_NAME: "gemini-4-hydrogen"
+  _LANGFUSE_HOST: "https://cloud.langfuse.com"
 
 options:
   logging: CLOUD_LOGGING_ONLY
