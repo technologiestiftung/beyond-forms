@@ -253,14 +253,14 @@ class TestGetConversationContext:
         assistant_msg.content = None
         assistant_msg.message_metadata = {
             "tool_calls": [
-                {"id": "call_123", "type": "function", "function": {"name": "check_progress_status", "arguments": "{}"}}
+                {"id": "call_123", "type": "function", "function": {"name": "get_user_data", "arguments": "{}"}}
             ]
         }
 
         tool_msg = MagicMock()
         tool_msg.message_role = ChatMessageRoleType.TOOL
         tool_msg.content = "Done"
-        tool_msg.message_metadata = {"tool_call_id": "call_123", "name": "check_progress_status"}
+        tool_msg.message_metadata = {"tool_call_id": "call_123", "name": "get_user_data"}
 
         query_mock = MagicMock()
         query_mock.filter.return_value.first.return_value = conv
@@ -277,14 +277,14 @@ class TestGetConversationContext:
             "role": "assistant",
             "content": None,
             "tool_calls": [
-                {"id": "call_123", "type": "function", "function": {"name": "check_progress_status", "arguments": "{}"}}
+                {"id": "call_123", "type": "function", "function": {"name": "get_user_data", "arguments": "{}"}}
             ],
         }
         assert result[1] == {
             "role": "tool",
             "content": "Done",
             "tool_call_id": "call_123",
-            "name": "check_progress_status",
+            "name": "get_user_data",
         }
 
 

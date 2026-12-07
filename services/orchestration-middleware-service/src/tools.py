@@ -43,14 +43,6 @@ AVAILABLE_TOOLS = [
     {
         "type": "function",
         "function": {
-            "name": "check_progress_status",
-            "description": "Checks the progress of the user's application and returns the completed percentage and missing fields.",
-            "parameters": {},
-        },
-    },
-    {
-        "type": "function",
-        "function": {
             "name": "berlin_social_services_knowledge_base",
             "description": "Search official Berlin social services documentation, including Grundsicherung (basic income support) regulations, eligibility criteria, application processes, \
             and locations of social offices (Sozialämter) in all Berlin districts (Bezirke). Use this for ANY question about social benefits, welfare offices, or district-specific social services in Berlin.",

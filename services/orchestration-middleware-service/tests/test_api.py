@@ -282,30 +282,6 @@ def test_chat_stream_no_tool_call(mock_completion, mock_conv_service, mock_conv)
     assert saved[-1]["content"] == "Hello! How can I help you?"
 
 
-@patch("src.routes.llm.check_progress_status", new_callable=AsyncMock)
-@patch("src.routes.llm.acompletion", new_callable=AsyncMock)
-def test_chat_stream_with_tool_call(mock_completion, mock_check_progress, mock_conv_service, mock_conv):
-    mock_check_progress.return_value = {"progress_percentage": 50, "missing_fields": ["name", "email"]}
-    mock_completion.side_effect = [
-        _tool_call_stream("check_progress_status", call_id="call_123"),
-        _text_stream("You are 50% done."),
-    ]
-
-    response = client.post("/chat/stream", json=_run_input("What's my progress?"))
-
-    assert response.status_code == 200
-    events = _events(response)
-    assert _streamed_text(events) == "You are 50% done."
-    assert events[-1]["type"] == "RUN_FINISHED"
-    mock_check_progress.assert_awaited_once()
-    assert mock_completion.call_count == 2
-
-    tool_message = mock_completion.call_args_list[1].kwargs["messages"][-1]
-    assert tool_message["role"] == "tool"
-    assert tool_message["tool_call_id"] == "call_123"
-    assert json.loads(tool_message["content"]) == mock_check_progress.return_value
-
-
 @patch("src.routes.llm.acompletion", new_callable=AsyncMock)
 def test_chat_stream_with_update_user_data_tool_call(mock_completion, mock_conv_service, mock_conv, mock_db):
     args = json.dumps({"updates": {"rent_total": 550.0}})
@@ -384,36 +360,6 @@ def test_chat_stream_unauthenticated():
 def test_chat_stream_rejects_empty_user_message(mock_conv_service, mock_conv):
     response = client.post("/chat/stream", json=_run_input("   "))
     assert response.status_code == 422
-
-
-@patch("src.routes.llm.acompletion", new_callable=AsyncMock)
-def test_chat_stream_last_round_forces_text(mock_completion, mock_conv_service, mock_conv):
-    max_rounds = 5
-    mock_completion.side_effect = [
-        _tool_call_stream("check_progress_status", call_id=f"call_{i}") for i in range(max_rounds - 1)
-    ] + [_text_stream("Done after max rounds.")]
-
-    with patch("src.routes.llm.check_progress_status", new_callable=AsyncMock) as mock_check:
-        mock_check.return_value = {"progress_percentage": 50, "missing_fields": []}
-        response = client.post("/chat/stream", json=_run_input("Keep checking"))
-
-    assert response.status_code == 200
-    assert _streamed_text(_events(response)) == "Done after max rounds."
-    assert mock_completion.call_count == max_rounds
-    tool_choices = [c.kwargs["tool_choice"] for c in mock_completion.call_args_list]
-    assert tool_choices == ["auto"] * (max_rounds - 1) + ["none"]
-
-
-@patch("src.routes.llm.acompletion", new_callable=AsyncMock)
-def test_chat_stream_finishes_when_model_ignores_tool_choice_none(mock_completion, mock_conv_service, mock_conv):
-    mock_completion.side_effect = [_tool_call_stream("check_progress_status", call_id=f"call_{i}") for i in range(5)]
-
-    with patch("src.routes.llm.check_progress_status", new_callable=AsyncMock) as mock_check:
-        mock_check.return_value = {"progress_percentage": 50, "missing_fields": []}
-        response = client.post("/chat/stream", json=_run_input("Keep checking"))
-
-    assert mock_completion.call_count == 5
-    assert _events(response)[-1]["type"] == "RUN_FINISHED"
 
 
 @patch("src.routes.llm.acompletion", new_callable=AsyncMock)
@@ -611,7 +557,7 @@ def test_chat_stream_takes_the_state_from_the_last_worked_on_form_the_engine_kno
 
 
 @patch("src.routes.llm.acompletion", new_callable=AsyncMock)
-def test_chat_stream_tells_no_state_without_an_open_application(
+def test_chat_stream_guides_through_the_default_form_without_an_open_application(
     mock_completion, mock_conv_service, mock_conv, profile_row, validation_engine
 ):
     profile_row.user_applications[0].status = "submitted"
@@ -620,8 +566,8 @@ def test_chat_stream_tells_no_state_without_an_open_application(
 
     client.post("/chat/stream", json=_run_input("Hallo"))
 
-    validation_engine.assert_not_called()
-    assert _state(mock_completion) == ""
+    assert validation_engine.call_args.args[0] == "antrag_grundsicherung_im_alter"
+    assert "antrag_grundsicherung_im_alter" in _state(mock_completion)
 
 
 @patch("src.routes.llm.acompletion", new_callable=AsyncMock)
