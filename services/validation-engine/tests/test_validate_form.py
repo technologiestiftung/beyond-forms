@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from src.app.main import app
 from typing import Optional
 
-from app.domain.field_types import CoercedCountry, CoercedGender, CoercedPastDate, NonEmptyString
+from app.domain.field_types import CoercedCountry, CoercedGender, CoercedPastDate, Iban, NonEmptyString
 from src.app.domain.forms import Form, FormSection
 
 client = TestClient(app)
@@ -35,7 +35,7 @@ class Applicant(FormSection):
 
 
 class BankDetails(FormSection):
-    iban: str
+    iban: Iban
     bic: str | None = None
 
 
@@ -151,7 +151,7 @@ def test_missing_fields_reads_every_section_from_the_same_flat_answers(mock_form
 
 
 def test_missing_fields_is_complete_once_every_required_field_is_answered(mock_form_registry: Dict[str, Any]) -> None:
-    answers = {"first_name": "Jane", "last_name": "Doe", "marital_status": "Single", "iban": "DE00"}
+    answers = {"first_name": "Jane", "last_name": "Doe", "marital_status": "Single", "iban": "DE89370400440532013000"}
 
     response = client.post("/missing-fields", json={"form_type": "two_sections", "form_content": answers})
 

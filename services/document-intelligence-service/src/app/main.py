@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Optional
 
+import litellm
 from dotenv import load_dotenv
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -31,6 +32,13 @@ from beyondforms.document_schemas.validation import (
 
 load_dotenv("../../.env.local")
 
+if os.getenv("LANGFUSE_PUBLIC_KEY") and os.getenv("LANGFUSE_OTEL_HOST"):
+    # one generation per model call instead of writing onto our active span
+    os.environ.setdefault("USE_OTEL_LITELLM_REQUEST_SPAN", "true")
+    # removes an empty extra raw-request span
+    os.environ.setdefault("OTEL_SEMCONV_STABILITY_OPT_IN", "gen_ai_latest_experimental")
+    litellm.callbacks = ["langfuse_otel"]
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
@@ -53,7 +61,7 @@ async def lifespan(app: FastAPI):
         app.state.self_test_html = "<h1>Template not found</h1>"
 
     # Initialize processors
-    model_name = os.getenv("GEMINI_MODEL_NAME", "gemini-3.7-flash")
+    model_name = os.getenv("GEMINI_MODEL_NAME", "gemini-4-hydrogen")
     app.state.classify_document = init_document_classifier(model_name=embedding_model, candidate_counts=3)
     app.state.extract_entities = init_entity_extractor(model_name=model_name, document_registry=document_registry)
 
@@ -187,7 +195,7 @@ async def classify(
             )
             app.state.classify_document = init_document_classifier(model_name=embedding_model, candidate_counts=3)
         if not hasattr(app.state, "extract_entities") or app.state.extract_entities is None:
-            extract_model_name = model_name or os.getenv("GEMINI_MODEL_NAME", "gemini-3.7-flash")
+            extract_model_name = model_name or os.getenv("GEMINI_MODEL_NAME", "gemini-4-hydrogen")
             app.state.extract_entities = init_entity_extractor(
                 model_name=extract_model_name, document_registry=document_registry
             )
@@ -244,19 +252,16 @@ async def classify(
 
 @app.post("/api/v1/stateless/extract")
 async def stateless_extract(
+    model_name: Annotated[Optional[str], Form(alias="model")] = None,
     file: Optional[UploadFile] = File(None),
     gcs_uri: Annotated[Optional[str], Form(alias="gcs-uri")] = None,
     schema: Optional[str] = Form(None),
     document_type: Optional[str] = Form(None),
-    model_name: Annotated[str, Form(alias="model")] = None,
     wrap_metadata: Annotated[bool, Form(alias="wrap-metadata")] = False,
 ):
     if not file and not gcs_uri:
         raise HTTPException(status_code=400, detail="Either 'file' or 'gcs_uri' is required")
-
-    if not schema and not document_type:
-        raise HTTPException(status_code=400, detail="Either 'schema' or 'document_type' is required")
-
+        
     if schema and document_type:
         raise HTTPException(status_code=400, detail="Provide either 'schema' or 'document_type', not both")
 
@@ -267,11 +272,13 @@ async def stateless_extract(
             schema_dict = doc_model.model_json_schema()
         except ValueError:
             raise HTTPException(status_code=400, detail=f"Unknown document type: {document_type}")
-    else:
+    elif schema:
         try:
             schema_dict = json.loads(schema)
         except json.JSONDecodeError:
             raise HTTPException(status_code=400, detail="Invalid JSON schema provided")
+    else:
+        raise HTTPException(status_code=400, detail="Either 'schema' or 'document_type' is required")
 
     try:
         file_bytes, safe_filename = _resolve_file_bytes(file, gcs_uri)
@@ -289,7 +296,7 @@ async def stateless_extract(
                 base64_data=base64_data,
                 mime_type=mime_type,
                 schema_dict=schema_dict,
-                model_name=model_name or os.getenv("GEMINI_MODEL_NAME", "gemini-3.7-flash"),
+                model_name=model_name or os.getenv("GEMINI_MODEL_NAME", "gemini-4-hydrogen"),
             )
             return {"data": extraction_res}
         else:
@@ -297,7 +304,7 @@ async def stateless_extract(
                 base64_data=base64_data,
                 mime_type=mime_type,
                 schema_dict=schema_dict,
-                model_name=model_name or os.getenv("GEMINI_MODEL_NAME", "gemini-3.7-flash"),
+                model_name=model_name or os.getenv("GEMINI_MODEL_NAME", "gemini-4-hydrogen"),
                 system_prompt_prefix=system_prompt,
             )
 

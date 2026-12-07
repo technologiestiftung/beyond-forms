@@ -1,7 +1,6 @@
 from typing import Optional
 
 from pydantic import BaseModel, EmailStr, NonNegativeInt, PositiveInt
-from pydantic_extra_types.iban import IBAN
 
 from beyondforms.db_schema.enums import (
     AbilityToWorkType,
@@ -28,6 +27,7 @@ from beyondforms.db_schema.enums import (
 
 from app.domain.field_types import (
     Bic,
+    Iban,
     CoercedCountry,
     CoercedDate,
     CoercedDecimal,
@@ -143,7 +143,7 @@ class Profile(ProfileBase):
     persons_in_household_count: Optional[PositiveInt] = None
     bank_name: Optional[NonEmptyString] = None
     account_holder: Optional[NonEmptyString] = None
-    iban: Optional[IBAN] = None
+    iban: Optional[Iban] = None
     street: Optional[NonEmptyString] = None
     house_number: Optional[NonEmptyString] = None
     zip_code: Optional[GermanZipCode] = None

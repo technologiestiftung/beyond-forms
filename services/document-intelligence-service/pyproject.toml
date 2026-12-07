@@ -17,6 +17,7 @@ dependencies = [
     "litellm[google]~=1.106",
     "numpy~=2.5",
     "google-cloud-storage~=3.17",
+    "langfuse~=5.2.0",
 ]
 
 [dependency-groups]

@@ -9,7 +9,7 @@ locals {
       min_scale          = 0
       max_scale          = 10
       domain_suffix      = "staging"
-      gemini_model       = "gemini-3.7-flash"
+      gemini_model       = "gemini-4-hydrogen"
       internal_key       = var.internal_key_stg
       rag_corpus         = var.rag_corpus
       rag_region         = "europe-west3"
@@ -18,6 +18,7 @@ locals {
       pubsub_topic_id    = "document-processing"
       pubsub_sub_id      = "document-processing-sub"
       pubsub_dlq_id      = "document-processing-dlq"
+      langfuse_env       = "staging"
     }
     prd = {
       name_prefix        = "prd"
@@ -27,7 +28,7 @@ locals {
       min_scale          = 0
       max_scale          = 20
       domain_suffix      = "prod"
-      gemini_model       = "gemini-3.7-flash"
+      gemini_model       = "gemini-4-hydrogen"
       internal_key       = var.internal_key_prd
       rag_corpus         = ""
       rag_region         = ""
@@ -36,12 +37,15 @@ locals {
       pubsub_topic_id    = "prd-document-processing"
       pubsub_sub_id      = "prd-document-processing-sub"
       pubsub_dlq_id      = "prd-document-processing-dlq"
+      langfuse_env       = "production"
     }
   }
 
   # Registry project and repository (can be overridden if needed)
   registry_project = var.registry_project
   registry_repo    = var.registry_repo
+
+  langfuse_host = "https://cloud.langfuse.com"
 }
 
 # Image tag variables for deployment flexibility
@@ -416,6 +420,36 @@ resource "google_cloud_run_v2_service" "middleware_service" {
         value = each.value.internal_key
       }
       env {
+        name  = "LANGFUSE_BASE_URL"
+        value = local.langfuse_host
+      }
+      env {
+        name  = "LANGFUSE_OTEL_HOST"
+        value = local.langfuse_host
+      }
+      env {
+        name  = "LANGFUSE_TRACING_ENVIRONMENT"
+        value = each.value.langfuse_env
+      }
+      env {
+        name = "LANGFUSE_PUBLIC_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.langfuse_public_key.secret_id
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "LANGFUSE_SECRET_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.langfuse_secret_key.secret_id
+            version = "latest"
+          }
+        }
+      }
+      env {
         name  = "MIDDLEWARE_SERVICE_URL"
         value = "https://${var.app_name}-${each.key}-orchestration-middleware-service-xk7qpppwga-oe.a.run.app"
       }
@@ -514,6 +548,36 @@ resource "google_cloud_run_v2_service" "document_intelligence" {
         }
       }
 
+      env {
+        name  = "LANGFUSE_BASE_URL"
+        value = local.langfuse_host
+      }
+      env {
+        name  = "LANGFUSE_OTEL_HOST"
+        value = local.langfuse_host
+      }
+      env {
+        name  = "LANGFUSE_TRACING_ENVIRONMENT"
+        value = each.value.langfuse_env
+      }
+      env {
+        name = "LANGFUSE_PUBLIC_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.langfuse_public_key.secret_id
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "LANGFUSE_SECRET_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.langfuse_secret_key.secret_id
+            version = "latest"
+          }
+        }
+      }
       env {
         name  = "LLM_RETRIES"
         value = "3"

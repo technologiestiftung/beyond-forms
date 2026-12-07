@@ -56,7 +56,8 @@ async def load_doc_type_embeddings(model_name: str):
             cls = document_registry.get_or_raise(slug)
             description = cls.model_fields["description"].default
             try:
-                response = await aembedding(model=model_name, input=[description])
+                # startup work, not a user request: keep it out of the traces
+                response = await aembedding(model=model_name, input=[description], **{"no-log": True})
                 emb = response["data"][0]["embedding"]
                 logger.info(f"Embedded {slug}")
                 return slug, emb

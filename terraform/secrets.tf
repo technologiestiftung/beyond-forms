@@ -53,3 +53,17 @@ resource "google_secret_manager_secret" "prod_test_bypass_key" {
     auto {}
   }
 }
+
+resource "google_secret_manager_secret" "langfuse_public_key" {
+  secret_id = "LANGFUSE_PUBLIC_KEY"
+  replication {
+    auto {}
+  }
+}
+
+resource "google_secret_manager_secret" "langfuse_secret_key" {
+  secret_id = "LANGFUSE_SECRET_KEY"
+  replication {
+    auto {}
+  }
+}

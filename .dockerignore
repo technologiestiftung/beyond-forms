@@ -21,3 +21,7 @@ venv/
 **/.pytest_cache/
 .gemini/
 .ruff_cache/
+
+# env files hold local secrets; compose injects them at runtime
+.env
+**/.env
