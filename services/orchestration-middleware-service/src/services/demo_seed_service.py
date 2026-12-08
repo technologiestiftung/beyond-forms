@@ -89,7 +89,7 @@ def _coerce_to_column(column, value: Any) -> Any:
     if value is None:
         return None
 
-    col_type = column.type
+    col_type = getattr(column.type, "data_type", column.type)
 
     if isinstance(col_type, Enum):
         enum_class = getattr(col_type, "enum_class", None)
