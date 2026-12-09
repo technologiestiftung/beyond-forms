@@ -19,9 +19,10 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 	const stopRecording = useRef<(() => void) | null>(null);
 	// input text before the utterance currently being transcribed
 	const committed = useRef("");
-	// bumped on submit, unmount and each new start so callbacks of an old session are ignored
+	// bumped on submit, manual edit, unmount and each new start so callbacks of an old session are ignored
 	const session = useRef(0);
-	const starting = useRef(false);
+	const startingRef = useRef(false);
+	const [starting, setStarting] = useState(false);
 	const [recording, setRecording] = useState(false);
 	const [micError, setMicError] = useState(false);
 
@@ -36,10 +37,11 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 			stop();
 			return;
 		}
-		if (starting.current) {
+		if (startingRef.current) {
 			return;
 		}
-		starting.current = true;
+		startingRef.current = true;
+		setStarting(true);
 		const id = ++session.current;
 		const active = () => session.current === id;
 		setMicError(false);
@@ -58,6 +60,8 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 				},
 				(failed) => {
 					if (active()) {
+						session.current++;
+						setStarting(false);
 						stop();
 						setMicError(failed);
 					}
@@ -74,7 +78,10 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 				setMicError(true);
 			}
 		} finally {
-			starting.current = false;
+			startingRef.current = false;
+			if (active()) {
+				setStarting(false);
+			}
 		}
 	};
 
@@ -99,6 +106,14 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 		}
 	}, [inputValue, recording]);
 
+	const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+		if (recording || starting) {
+			return;
+		}
+		session.current++;
+		setInputValue(e.target.value);
+	};
+
 	const handleSubmit = (e: React.FormEvent) => {
 		e.preventDefault();
 		const text = inputValue.trim();
@@ -106,6 +121,7 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 			return;
 		}
 		session.current++;
+		setStarting(false);
 		stop();
 		submitUserMessage(text);
 		setInputValue("");
@@ -132,10 +148,10 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 				<textarea
 					ref={textarea}
 					rows={1}
-					readOnly={recording}
+					readOnly={recording || starting}
 					name="message"
 					value={inputValue}
-					onChange={(e) => setInputValue(e.target.value)}
+					onChange={handleInputChange}
 					onKeyDown={(e) => {
 						if (
 							e.key === "Enter" &&
