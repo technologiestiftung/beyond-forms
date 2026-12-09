@@ -154,13 +154,26 @@ export class HttpChatService implements IChatService {
 		onEnd: (failed: boolean) => void,
 	): Promise<() => void> {
 		const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-		const audio = new AudioContext({ sampleRate: 24000 });
+		let audio: AudioContext | undefined;
+		const stopAudio = () => {
+			stream.getTracks().forEach((track) => track.stop());
+			void audio?.close();
+		};
 		const worklet = URL.createObjectURL(
 			new Blob([PCM_WORKLET], { type: "text/javascript" }),
 		);
-		await audio.audioWorklet.addModule(worklet);
-		URL.revokeObjectURL(worklet);
-		const pcm = new AudioWorkletNode(audio, "pcm16");
+		let pcm: AudioWorkletNode;
+		try {
+			audio = new AudioContext({ sampleRate: 24000 });
+			await audio.audioWorklet.addModule(worklet);
+			pcm = new AudioWorkletNode(audio, "pcm16");
+			audio.createMediaStreamSource(stream).connect(pcm);
+		} catch (e) {
+			stopAudio();
+			throw e;
+		} finally {
+			URL.revokeObjectURL(worklet);
+		}
 
 		const token = useAuthStore.getState().token ?? "";
 		const socket = new WebSocket(
@@ -181,12 +194,10 @@ export class HttpChatService implements IChatService {
 				socket.send(e.data);
 			}
 		};
-		audio.createMediaStreamSource(stream).connect(pcm);
 
 		return () => {
 			stopped = true;
-			stream.getTracks().forEach((track) => track.stop());
-			void audio.close();
+			stopAudio();
 			// the last words are still in flight when the user stops
 			setTimeout(() => socket.close(), 1500);
 		};

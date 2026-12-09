@@ -19,6 +19,9 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 	const stopRecording = useRef<(() => void) | null>(null);
 	// input text before the utterance currently being transcribed
 	const committed = useRef("");
+	// bumped on submit, unmount and each new start so callbacks of an old session are ignored
+	const session = useRef(0);
+	const starting = useRef(false);
 	const [recording, setRecording] = useState(false);
 	const [micError, setMicError] = useState(false);
 
@@ -33,29 +36,55 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 			stop();
 			return;
 		}
+		if (starting.current) {
+			return;
+		}
+		starting.current = true;
+		const id = ++session.current;
+		const active = () => session.current === id;
 		setMicError(false);
 		try {
 			committed.current =
 				inputValue && !inputValue.endsWith(" ") ? `${inputValue} ` : inputValue;
-			stopRecording.current = await chatService.startTranscription(
+			const stopSession = await chatService.startTranscription(
 				(utterance, final) => {
+					if (!active()) {
+						return;
+					}
 					setInputValue(committed.current + utterance);
 					if (final) {
 						committed.current += `${utterance} `;
 					}
 				},
 				(failed) => {
-					stop();
-					setMicError(failed);
+					if (active()) {
+						stop();
+						setMicError(failed);
+					}
 				},
 			);
+			if (!active()) {
+				stopSession();
+				return;
+			}
+			stopRecording.current = stopSession;
 			setRecording(true);
 		} catch {
-			setMicError(true);
+			if (active()) {
+				setMicError(true);
+			}
+		} finally {
+			starting.current = false;
 		}
 	};
 
-	useEffect(() => () => stopRecording.current?.(), []);
+	useEffect(
+		() => () => {
+			session.current++;
+			stopRecording.current?.();
+		},
+		[],
+	);
 
 	const textarea = useRef<HTMLTextAreaElement>(null);
 	useEffect(() => {
@@ -76,6 +105,7 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 		if (!text) {
 			return;
 		}
+		session.current++;
 		stop();
 		submitUserMessage(text);
 		setInputValue("");
@@ -102,6 +132,7 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 				<textarea
 					ref={textarea}
 					rows={1}
+					readOnly={recording}
 					name="message"
 					value={inputValue}
 					onChange={(e) => setInputValue(e.target.value)}
