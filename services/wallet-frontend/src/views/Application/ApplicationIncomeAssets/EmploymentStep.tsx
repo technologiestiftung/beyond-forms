@@ -128,7 +128,7 @@ export const EmploymentStep: React.FC<EmploymentStepProps> = ({
 								/>
 							</div>
 							<p className="text-[11px] font-semibold text-slate-500 mt-1">
-								{t("financial.questions.amount_net_hint")}
+								{t("financial.questions.amount_gross_hint")}
 							</p>
 						</div>
 					</div>

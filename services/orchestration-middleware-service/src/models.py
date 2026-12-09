@@ -45,6 +45,8 @@ from beyondforms.db_schema.enums import (
 
 ISO_COUNTRY = DOMAIN('iso_country', CHAR(2), constraint_name='iso_country_check', check="VALUE ~ '^[A-Z]{2}$'", create_type=False)
 MONEY_NONNEG = DOMAIN('money_nonneg', NUMERIC(10, 2), constraint_name='money_nonneg_check', check='VALUE >= 0', create_type=False)
+MONTHLY_AMOUNT_DESCRIPTION = 'Euro per month. Convert an amount stated for another period first, e.g. a yearly amount divided by 12'
+GROSS_MONTHLY_AMOUNT_DESCRIPTION = f'Gross amount before taxes and social insurance contributions. {MONTHLY_AMOUNT_DESCRIPTION}'
 
 
 def pg_enum(enum_cls: type[StrEnum], name: str) -> Enum:
@@ -136,12 +138,12 @@ class UsersBase(SQLModel):
     gross_negligence_last_10_years: Optional[bool] = Field(default=None, description='Whether the person gave away assets within the last 10 years (Verschenktes Vermögen innerhalb der letzten 10 Jahre)')
     accomodation_type: Optional[AccomodationType] = Field(default=None, sa_type=pg_enum(AccomodationType, 'accomodation_type'))
     tenancy_status: Optional[TenancyStatusType] = Field(default=None, sa_type=pg_enum(TenancyStatusType, 'tenancy_status_type'), description='Whether the person rents as main tenant (Hauptmieter) or as subtenant (Untermieter)')
-    rent_total: Optional[decimal.Decimal] = Field(default=None, max_digits=10, decimal_places=2)
-    hot_water_costs: Optional[decimal.Decimal] = Field(default=None, max_digits=10, decimal_places=2)
-    heating_costs: Optional[decimal.Decimal] = Field(default=None, max_digits=10, decimal_places=2)
-    cable_tv_costs: Optional[decimal.Decimal] = Field(default=None, max_digits=10, decimal_places=2)
+    rent_total: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
+    hot_water_costs: Optional[decimal.Decimal] = Field(default=None,  ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
+    heating_costs: Optional[decimal.Decimal] = Field(default=None,  ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
+    cable_tv_costs: Optional[decimal.Decimal] = Field(default=None,  ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
     number_of_rooms: Optional[int] = None
-    living_area: Optional[decimal.Decimal] = Field(default=None, max_digits=10, decimal_places=2)
+    living_area: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2)
     persons_in_household_count: Optional[int] = None
     bank_name: Optional[str] = Field(default=None, max_length=255)
     account_holder: Optional[str] = Field(default=None, max_length=255)
@@ -150,8 +152,8 @@ class UsersBase(SQLModel):
     disability_valid_until: Optional[datetime.date] = None
     merkzeichen: Optional[DisabilityMerkzeichenType] = Field(default=None, sa_type=pg_enum(DisabilityMerkzeichenType, 'disability_merkzeichen_type'), description='The Merkzeichen (letter code) on the severe disability card, e.g. G, aG, H, Bl')
     disability_application_pending: Optional[bool] = None
-    nationality: Optional[str] = Field(default=None, max_length=255)
-    second_nationality: Optional[str] = Field(default=None, max_length=255)
+    nationality: Optional[str] = Field(default=None, schema_extra={"pattern": r"^[A-Z]{2}$"}, sa_type=ISO_COUNTRY)
+    second_nationality: Optional[str] = Field(default=None, schema_extra={"pattern": r"^[A-Z]{2}$"}, sa_type=ISO_COUNTRY)
     street: Optional[str] = Field(default=None, max_length=255)
     house_number: Optional[str] = Field(default=None, max_length=20)
     zip_code: Optional[str] = Field(default=None, max_length=10)
@@ -161,7 +163,6 @@ class UsersBase(SQLModel):
     residence_status: Optional[str] = Field(default=None, max_length=255)
     identification_numbers: Optional[str] = Field(default=None, max_length=255, description='National personal identification number of the person\'s country of origin, if any')
     tax_id: Optional[str] = Field(default=None, max_length=255)
-    monthly_income: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2)
     has_assets: Optional[bool] = None
     assets_description: Optional[str] = Field(default=None, max_length=1000, sa_type=Text)
     has_costly_medical_nutrition: Optional[bool] = None
@@ -172,11 +173,11 @@ class UsersBase(SQLModel):
     benefits_awaiting_decision_reference: Optional[str] = Field(default=None, max_length=255)
     are_one_time_payments_expected: Optional[bool] = None
     one_time_payments_expected_type: Optional[str] = Field(default=None, max_length=255)
-    one_time_payments_expected_amount: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2)
+    one_time_payments_expected_amount: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
     one_time_payments_expected_date: Optional[datetime.date] = None
     bic: Optional[str] = Field(default=None, max_length=11, schema_extra={"pattern": r"^[a-zA-Z]{6}[a-zA-Z0-9]{2}([a-zA-Z0-9]{3})?$"})
     sublet_room_count: Optional[int] = None
-    sublet_rent_income: Optional[decimal.Decimal] = Field(default=None, max_digits=10, decimal_places=2)
+    sublet_rent_income: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
     rent_paid_until: Optional[datetime.date] = None
     landlord_name: Optional[str] = Field(default=None, max_length=255)
     heating_type: Optional[str] = Field(default=None, max_length=255)
@@ -190,17 +191,17 @@ class UsersBase(SQLModel):
     email: Optional[str] = Field(default=None, max_length=255)
     license_plate: Optional[str] = Field(default=None, max_length=20)
     is_student_or_trainee: Optional[bool] = None
-    professional_expenses: Optional[decimal.Decimal] = Field(default=None, max_digits=10, decimal_places=2)
+    professional_expenses: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
     has_childcare_expenses: Optional[bool] = None
     is_subsidized_housing: Optional[bool] = None
     has_other_residence: Optional[bool] = None
     has_secondary_residence: Optional[bool] = None
     has_garage_costs: Optional[bool] = None
-    garage_costs: Optional[decimal.Decimal] = Field(default=None, max_digits=10, decimal_places=2)
+    garage_costs: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
     has_household_energy_costs: Optional[bool] = None
-    household_energy_costs: Optional[decimal.Decimal] = Field(default=None, max_digits=10, decimal_places=2)
+    household_energy_costs: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
     is_living_area_used_commercially: Optional[bool] = None
-    commercially_used_area_sqm: Optional[decimal.Decimal] = Field(default=None, max_digits=10, decimal_places=2)
+    commercially_used_area_sqm: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2)
     is_victim_of_national_socialist_persecution: Optional[bool] = None
     is_wohngeld_first_application: Optional[bool] = None
     receives_wohngeld_for_other_dwelling: Optional[bool] = None
@@ -224,7 +225,7 @@ class UsersBase(SQLModel):
     resident_in_district_since: Optional[datetime.date] = None
     previous_address: Optional[str] = Field(default=None, max_length=255)
     rent_arrears_period: Optional[str] = Field(default=None, max_length=255)
-    rent_arrears_amount: Optional[decimal.Decimal] = Field(default=None, ge=0, sa_type=MONEY_NONNEG)
+    rent_arrears_amount: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
     tenancy_terminated_on: Optional[datetime.date] = None
     sublet_unrentable_reason: Optional[str] = Field(default=None, max_length=255)
     inpatient_facility_assigned_until: Optional[datetime.date] = None
@@ -268,7 +269,7 @@ class UsersBase(SQLModel):
     former_spouse_no_pension_contributions_reason: Optional[str] = Field(default=None, max_length=255)
     former_spouse_paid_pension_contributions: Optional[bool] = None
     former_spouse_pension_insurer: Optional[str] = Field(default=None, max_length=255)
-    furnished_sublet_rent_income: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
+    furnished_sublet_rent_income: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
     furnished_sublet_room_count: Optional[int] = None
     further_gifted_assets: Optional[bool] = None
     had_rent_debts_before: Optional[bool] = None
@@ -296,54 +297,54 @@ class UsersBase(SQLModel):
     lost_home_where: Optional[str] = Field(default=None, max_length=255)
     main_tenant_relationship: Optional[MainTenantRelationshipType] = Field(default=None, sa_type=pg_enum(MainTenantRelationshipType, 'main_tenant_relationship_type'))
     maintenance_last_payment: Optional[str] = Field(default=None, max_length=255)
-    maintenance_order_amount: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
+    maintenance_order_amount: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
     maintenance_order_court_and_case_number: Optional[str] = Field(default=None, max_length=255)
     maintenance_ordered_by_court: Optional[bool] = None
-    maintenance_payment_amount: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
+    maintenance_payment_amount: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
     maintenance_proceedings_kind: Optional[MaintenanceProceedingsKind] = Field(default=None, sa_type=pg_enum(MaintenanceProceedingsKind, 'maintenance_proceedings_kind'))
     maintenance_waiver_kind: Optional[MaintenanceWaiverKind] = Field(default=None, sa_type=pg_enum(MaintenanceWaiverKind, 'maintenance_waiver_kind'))
     marital_status_since: Optional[datetime.date] = None
-    mortgage_admin_surcharge_monthly: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
-    mortgage_amount: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
+    mortgage_admin_surcharge_monthly: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
+    mortgage_amount: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
     mortgage_creditor: Optional[str] = Field(default=None, max_length=255)
-    mortgage_interest_monthly: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
+    mortgage_interest_monthly: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
     mortgage_interest_rate: Optional[decimal.Decimal] = Field(default=None, max_digits=10, decimal_places=2)
-    mortgage_repayment_monthly: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
+    mortgage_repayment_monthly: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
     mother_address: Optional[str] = Field(default=None, max_length=255)
     mother_employer: Optional[str] = Field(default=None, max_length=255)
     mother_name: Optional[str] = Field(default=None, max_length=255)
     mother_occupation: Optional[str] = Field(default=None, max_length=255)
     other_information: Optional[str] = Field(default=None, sa_type=Text)
     other_termination_reasons: Optional[str] = Field(default=None, sa_type=Text)
-    parental_maintenance_amount: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
+    parental_maintenance_amount: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
     parental_maintenance_authority: Optional[str] = Field(default=None, max_length=255)
     parental_maintenance_case_number: Optional[str] = Field(default=None, max_length=255)
     parental_maintenance_last_payment: Optional[str] = Field(default=None, max_length=255)
     parental_maintenance_set: Optional[bool] = None
-    parental_maintenance_set_amount: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
+    parental_maintenance_set_amount: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
     parental_maintenance_title_kind: Optional[MaintenanceTitleKind] = Field(default=None, sa_type=pg_enum(MaintenanceTitleKind, 'maintenance_title_kind'))
     paternity_established: Optional[bool] = None
-    previous_rent_debts_amount: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
+    previous_rent_debts_amount: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
     previous_rent_debts_covered_by: Optional[str] = Field(default=None, max_length=255)
     previous_rent_debts_when: Optional[str] = Field(default=None, max_length=255)
     private_maintenance_agreement_amount_or_kind: Optional[str] = Field(default=None, max_length=255)
     private_maintenance_agreement_lawyer: Optional[str] = Field(default=None, max_length=255)
     property_address: Optional[str] = Field(default=None, max_length=255)
-    property_assessed_value: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
-    property_charge_capital_levy: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
-    property_charge_capitalised_bvg_basic_pension: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
-    property_charge_chimney_sweep: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
-    property_charge_drainage: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
-    property_charge_fire_insurance: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
-    property_charge_liability_insurance: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
-    property_charge_mortgage_profit_levy: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
-    property_charge_property_tax: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
-    property_charge_street_cleaning: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
-    property_charge_waste_collection: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
-    property_charge_water_supply: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
+    property_assessed_value: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
+    property_charge_capital_levy: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
+    property_charge_capitalised_bvg_basic_pension: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
+    property_charge_chimney_sweep: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
+    property_charge_drainage: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
+    property_charge_fire_insurance: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
+    property_charge_liability_insurance: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
+    property_charge_mortgage_profit_levy: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
+    property_charge_property_tax: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
+    property_charge_street_cleaning: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
+    property_charge_waste_collection: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
+    property_charge_water_supply: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
     property_co_owners: Optional[str] = Field(default=None, max_length=255)
     property_living_area: Optional[decimal.Decimal] = Field(default=None, max_digits=10, decimal_places=2)
-    property_market_value: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
+    property_market_value: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
     property_number_of_rooms: Optional[int] = None
     property_plot_area: Optional[decimal.Decimal] = Field(default=None, max_digits=10, decimal_places=2)
     property_tenants: Optional[str] = Field(default=None, max_length=255)
@@ -410,7 +411,7 @@ class UsersPublic(UsersBase):
     id: uuid.UUID
     phone_number: Optional[str] = Field(default=None, max_length=32)
     district: Optional[str] = Field(default=None, max_length=255)
-    monthly_expenses_total: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
+    monthly_expenses_total: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
 
 
 class UsersUpdate(UsersBase):
@@ -433,7 +434,7 @@ class Users(UsersBase, table=True):
     demo_seed_fixture_hash: Optional[str] = Field(default=None, max_length=64)
     phone_number: Optional[str] = Field(default=None, max_length=32)
     district: Optional[str] = Field(default=None, max_length=255)
-    monthly_expenses_total: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
+    monthly_expenses_total: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
 
     conversations: list['Conversations'] = Relationship(back_populates='fk_user', sa_relationship_kwargs={'cascade': 'all, delete-orphan'})
     user_applications: list['UserApplications'] = Relationship(back_populates='fk_user', sa_relationship_kwargs={'cascade': 'all, delete-orphan'})
@@ -461,8 +462,6 @@ class AssociatedPersonsBase(SQLModel):
     second_nationality: Optional[str] = Field(default=None, schema_extra={"pattern": r"^[A-Z]{2}$"}, sa_type=ISO_COUNTRY)
     relationship_to_applicant: Optional[str] = Field(default=None, max_length=255)
     employment_status: Optional[str] = Field(default=None, max_length=255)
-    monthly_income: Optional[decimal.Decimal] = Field(default=None, ge=0, sa_type=MONEY_NONNEG)
-    monthly_pension_income: Optional[decimal.Decimal] = Field(default=None, ge=0, sa_type=MONEY_NONNEG)
     has_own_income: Optional[bool] = None
     is_alimony_obligated: Optional[bool] = None
     is_german_citizen: Optional[bool] = None
@@ -554,7 +553,7 @@ class AssociatedPersonsCreate(AssociatedPersonsBase):
 
 class AssociatedPersonsPublic(AssociatedPersonsBase):
     id: uuid.UUID
-    monthly_expenses_total: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
+    monthly_expenses_total: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
 
 
 class AssociatedPersonsUpdate(AssociatedPersonsBase):
@@ -579,7 +578,7 @@ class AssociatedPersons(AssociatedPersonsBase, table=True):
     created_at: Optional[datetime.datetime] = Field(default=None, nullable=False, sa_column_kwargs={'server_default': text('now()')})
     updated_at: Optional[datetime.datetime] = Field(default=None, nullable=False, sa_column_kwargs={'server_default': text('now()'), 'server_onupdate': FetchedValue()})
     
-    monthly_expenses_total: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
+    monthly_expenses_total: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
 
     user: 'Users' = Relationship(back_populates='associated_persons')
     asset_entries: list['AssetEntries'] = Relationship(back_populates='person', sa_relationship_kwargs={'cascade': 'all, delete-orphan'})
@@ -661,7 +660,7 @@ class UserTutorialStates(UserTutorialStatesBase, table=True):
 
 class AssetEntriesBase(SQLModel):
     asset_type: AssetType = Field(sa_type=pg_enum(AssetType, 'asset_type'))
-    amount: Optional[decimal.Decimal] = Field(default=None, ge=0, sa_type=MONEY_NONNEG)
+    amount: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
     description: Optional[str] = Field(default=None, sa_type=Text)
 
 
@@ -702,7 +701,7 @@ class BenefitClaimEntriesBase(SQLModel):
     sort_order: int = Field(default=0, sa_column_kwargs={'server_default': text('0')})
     benefit_type: Optional[str] = Field(default=None, max_length=255)
     event_date: Optional[datetime.date] = None
-    amount: Optional[decimal.Decimal] = Field(default=None, ge=0, sa_type=MONEY_NONNEG)
+    amount: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
     office_reference: Optional[str] = Field(default=None, max_length=255)
 
 
@@ -734,7 +733,7 @@ class BenefitClaimEntries(BenefitClaimEntriesBase, table=True):
     person_id: Optional[uuid.UUID] = Field(default=None, foreign_key='associated_persons.id', ondelete='CASCADE')
     benefit_type: Optional[str] = Field(default=None, max_length=255)
     event_date: Optional[datetime.date] = None
-    amount: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
+    amount: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
     office_reference: Optional[str] = Field(default=None, max_length=255)
 
     person: Optional['AssociatedPersons'] = Relationship(back_populates='benefit_claim_entries')
@@ -767,7 +766,7 @@ class ConversationMessages(ConversationMessagesBase, table=True):
 
 class ExpenseEntriesBase(SQLModel):
     expense_type: ExpenseType = Field(sa_type=pg_enum(ExpenseType, 'expense_type'))
-    monthly_amount: Optional[decimal.Decimal] = Field(default=None, ge=0, sa_type=MONEY_NONNEG)
+    monthly_amount: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG, description=MONTHLY_AMOUNT_DESCRIPTION)
     note: Optional[str] = Field(default=None, max_length=255)
 
 
@@ -798,7 +797,7 @@ class ExpenseEntries(ExpenseEntriesBase, table=True):
     created_at: Optional[datetime.datetime] = Field(default=None, nullable=False, sa_column_kwargs={'server_default': text('now()')})
     updated_at: Optional[datetime.datetime] = Field(default=None, nullable=False, sa_column_kwargs={'server_default': text('now()'), 'server_onupdate': FetchedValue()})
     person_id: Optional[uuid.UUID] = Field(default=None, foreign_key='associated_persons.id', ondelete='CASCADE')
-    monthly_amount: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
+    monthly_amount: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
     note: Optional[str] = Field(default=None, max_length=255)
 
     person: Optional['AssociatedPersons'] = Relationship(back_populates='expense_entries')
@@ -807,7 +806,7 @@ class ExpenseEntries(ExpenseEntriesBase, table=True):
 
 class IncomeEntriesBase(SQLModel):
     income_type: IncomeType = Field(sa_type=pg_enum(IncomeType, 'income_type'))
-    monthly_amount: Optional[decimal.Decimal] = Field(default=None, ge=0, sa_type=MONEY_NONNEG)
+    monthly_amount: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG, description=GROSS_MONTHLY_AMOUNT_DESCRIPTION)
     awarding_office: Optional[str] = Field(default=None, max_length=255)
     reference_no: Optional[str] = Field(default=None, max_length=255)
 
@@ -839,7 +838,7 @@ class IncomeEntries(IncomeEntriesBase, table=True):
     created_at: Optional[datetime.datetime] = Field(default=None, nullable=False, sa_column_kwargs={'server_default': text('now()')})
     updated_at: Optional[datetime.datetime] = Field(default=None, nullable=False, sa_column_kwargs={'server_default': text('now()'), 'server_onupdate': FetchedValue()})
     person_id: Optional[uuid.UUID] = Field(default=None, foreign_key='associated_persons.id', ondelete='CASCADE')
-    monthly_amount: Optional[decimal.Decimal] = Field(default=None, sa_type=MONEY_NONNEG)
+    monthly_amount: Optional[decimal.Decimal] = Field(default=None, ge=0, max_digits=10, decimal_places=2, sa_type=MONEY_NONNEG)
     awarding_office: Optional[str] = Field(default=None, max_length=255)
     reference_no: Optional[str] = Field(default=None, max_length=255)
 

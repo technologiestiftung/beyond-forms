@@ -13,6 +13,7 @@ from app.validators.ocr_preprocessors import (
     parse_german_bool,
     normalize_gender_string,
     normalize_marital_status,
+    normalize_country_code,
     remove_whitespace,
 )
 from beyondforms.db_schema.enums import GenderType, MaritalStatusType
@@ -49,7 +50,7 @@ CoercedDate = Annotated[date, BeforeValidator(parse_date_string)]
 CoercedPastDate = Annotated[PastDate, BeforeValidator(parse_date_string)]
 CoercedFutureDate = Annotated[FutureDate, BeforeValidator(parse_date_string)]
 CoercedBool = Annotated[bool, BeforeValidator(parse_german_bool)]
-CoercedCountry = CountryAlpha2
+CoercedCountry = Annotated[CountryAlpha2, BeforeValidator(normalize_country_code)]
 CoercedGender = Annotated[GenderType, BeforeValidator(normalize_gender_string)]
 CoercedMaritalStatus = Annotated[MaritalStatusType, BeforeValidator(normalize_marital_status)]
 

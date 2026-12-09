@@ -76,6 +76,9 @@ export function getSavedProfileFields(
 		...profileData.contact,
 		...profileData.vehicle,
 		...financial,
+		incomeEntries: (financial.incomeEntries ?? []).filter(
+			(row) => hasAmount(row) && !Number.isInteger(row.personSortOrder),
+		),
 		...financial.bankDetails,
 		...profileData.household,
 		...profileData.housing,
@@ -180,7 +183,6 @@ export const FIELD_SECTION: Record<string, keyof Profile> = {
 	isLivingAreaUsedCommercially: "housing",
 	commerciallyUsedAreaSqm: "housing",
 	// financial
-	monthlyIncome: "financial",
 	incomeEntries: "financial",
 	hasAssets: "financial",
 	assetsDescription: "financial",

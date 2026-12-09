@@ -199,7 +199,6 @@ export const mapProfileToFrontend = (
 			iban: getVal<string>("iban"),
 			bic: getVal<string>("bic"),
 		},
-		monthlyIncome: getVal<number>("monthlyIncome"),
 		hasAssets: getVal<boolean>("hasAssets"),
 		assetsDescription: getVal<string>("assetsDescription"),
 		incomeEntries: getVal<unknown[]>("incomeEntries") || [],

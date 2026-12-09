@@ -1758,7 +1758,7 @@
           }
         ],
         "default": null,
-        "description": "The total monthly pension amount.",
+        "description": "The total monthly gross pension amount (Bruttorente), before health and care insurance contributions are deducted.",
         "title": "Monthly Amount"
       },
       "back_pay_amount": {

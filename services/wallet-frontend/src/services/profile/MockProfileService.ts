@@ -62,7 +62,6 @@ export class MockProfileService implements IProfileService {
 				phoneNumber: "+49 176 12345678",
 			},
 			financial: {
-				monthlyIncome: 1250,
 				hasAssets: false,
 				bankDetails: {
 					bankName: "Berliner Sparkasse",

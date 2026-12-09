@@ -73,7 +73,7 @@ def _dummy_value(column) -> Any:
     validation with a TypeError that says nothing about the expression's correctness."""
     if getattr(column.type, "enums", None):
         return column.type.enums[0]
-    python_type = column.type.python_type
+    python_type = getattr(column.type, "data_type", column.type).python_type
     if python_type is bool:
         return True
     if python_type is decimal.Decimal:

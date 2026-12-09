@@ -7,7 +7,6 @@ import {
 	storedEmploymentIncome,
 	storedIncomeAmounts,
 	storedIncomeOptions,
-	totalIncome,
 } from "./incomeAssetsHelpers";
 
 describe("incomeRows", () => {
@@ -95,25 +94,5 @@ describe("employment income", () => {
 			employmentRows("unemployed", "500").map((r) => r.monthlyAmount),
 		).toEqual([0, 0]);
 		expect(employmentRows("", "")).toEqual([]);
-	});
-});
-
-describe("totalIncome", () => {
-	it("adds up the rows", () => {
-		expect(
-			totalIncome([
-				...incomeRows(PENSION_INCOME_TYPES, ["retirement"], {
-					retirement: "650",
-				}),
-				...employmentRows("employed", "100"),
-			]),
-		).toBe(750);
-	});
-
-	it("returns null while nothing is answered or an amount is missing", () => {
-		expect(totalIncome([])).toBeNull();
-		expect(
-			totalIncome(incomeRows(OTHER_INCOME_TYPES, ["alimony"], {})),
-		).toBeNull();
 	});
 });

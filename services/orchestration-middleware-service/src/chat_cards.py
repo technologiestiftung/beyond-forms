@@ -51,6 +51,7 @@ _KIND_BY_COLUMN_TYPE = ((sa.Date, "date"), (sa.Numeric, "amount"), (sa.Integer, 
 
 
 def _free_input_kind(column_type: sa.types.TypeEngine) -> str:
+    column_type = getattr(column_type, "data_type", column_type)
     return next((kind for type_, kind in _KIND_BY_COLUMN_TYPE if isinstance(column_type, type_)), "text")
 
 

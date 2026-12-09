@@ -155,7 +155,7 @@ def test_list_personas_returns_the_whole_file(service):
     personas = {p["slug"]: p for p in service.list_personas()}
     helmut = personas["helmut"]
 
-    assert helmut["profile"]["monthly_income"] == 650.00
+    assert {"income_type": "Old-Age Pension", "monthly_amount": 650.0} in helmut["profile"]["income_entries"]
     assert helmut["profile"]["iban"] == "DE65940594210000123456"
     assert helmut["applications"][0]["form_type"] == "antrag_grundsicherung_im_alter"
     assert {a["form_type"] for a in helmut["applications"]} == {

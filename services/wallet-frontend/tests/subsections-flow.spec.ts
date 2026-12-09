@@ -40,7 +40,6 @@ test.describe("Questionnaire Subsections E2E & Accessibility Audits", () => {
 					hasInpatientFacilityAccommodation: false,
 				},
 				financial: {
-					monthlyIncome: 650,
 					incomeSources: [],
 					hasAssets: false,
 					assetsDescription: "",

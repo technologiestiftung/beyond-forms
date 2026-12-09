@@ -164,8 +164,3 @@ export const storedEmploymentIncome = (
 	};
 };
 
-/** The total of all rows, or null while nothing is answered or a row has no amount. */
-export const totalIncome = (rows: IncomeEntry[]): number | null =>
-	rows.length === 0 || rows.some((row) => row.monthlyAmount === null)
-		? null
-		: rows.reduce((sum, row) => sum + (row.monthlyAmount ?? 0), 0);

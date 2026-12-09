@@ -16,15 +16,6 @@ export const FinancialSection: React.FC<SectionProps> = ({
 			<h2 className="text-sm font-extrabold text-slate-950 tracking-wide uppercase mb-1">
 				{t("personal.groups.financial")}
 			</h2>
-			<FormField
-				id="monthlyIncome"
-				label={t("personal.fields.monthlyIncome")}
-				type="number"
-				register={register("monthlyIncome", {
-					setValueAs: emptyStringToUndefinedNumber,
-				})}
-				onBlur={() => handleFieldBlur("monthlyIncome")}
-			/>
 			<fieldset className="flex flex-col gap-4 text-left w-full">
 				<legend className="text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">
 					{t("personal.fields.incomeEntries")}

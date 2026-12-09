@@ -47,6 +47,32 @@ describe("getCategoryStatuses", () => {
 			"COMPLETE",
 		);
 	});
+
+	it("counts only the applicant's answered income lines", () => {
+		const statusWith = (incomeEntries: unknown[]) =>
+			getCategoryStatuses(
+				getSavedProfileFields({
+					financial: {
+						incomeEntries,
+						bankDetails: {
+							bankName: "Sparkasse",
+							accountHolder: "Helmut Klar",
+							iban: "DE89370400440532013000",
+						},
+					},
+				} as unknown as Profile),
+			).financial;
+
+		expect(
+			statusWith([
+				{ incomeType: "Employment", monthlyAmount: null },
+				{ incomeType: "Alimony", monthlyAmount: 120, personSortOrder: 0 },
+			]),
+		).toBe("PARTIAL");
+		expect(
+			statusWith([{ incomeType: "Old-Age Pension", monthlyAmount: 0 }]),
+		).toBe("COMPLETE");
+	});
 });
 
 describe("profile income lines", () => {

@@ -29,16 +29,16 @@ const MOCK_TRANSLATIONS: Record<string, string> = {
 	"financial.questions.previous_benefits_ref_placeholder": "z.B. Az. 9876-A",
 	"financial.questions.pension_title": "Beziehst Du eine Rente?",
 	"financial.questions.pension_amount_label":
-		"Monatlicher Rentenbetrag (netto in Euro)",
+		"Monatlicher Rentenbetrag (brutto in Euro)",
 	"financial.questions.pension_amount_placeholder": "z.B. 650.00",
 	"financial.questions.employment_title": "Wie ist Deine Erwerbssituation?",
 	"financial.questions.employment_amount_label":
-		"Monatlicher Verdienst (netto in Euro)",
+		"Monatlicher Verdienst (brutto in Euro)",
 	"financial.questions.employment_amount_placeholder": "z.B. 450.00",
 	"financial.questions.other_income_title":
 		"Hast Du weitere regelmäßige Einnahmen?",
 	"financial.questions.other_income_amount_label":
-		"Monatlicher Betrag (netto in Euro)",
+		"Monatlicher Betrag (brutto in Euro)",
 	"financial.questions.other_income_amount_placeholder": "z.B. 100.00",
 	"financial.questions.one_time_payment_title":
 		"Erwartest Du eine größere einmalige Zahlung?",
@@ -71,7 +71,7 @@ const MOCK_TRANSLATIONS: Record<string, string> = {
 	"financial.options.pension_reduced": "Erwerbsminderungsrente",
 	"financial.options.pension_survivor": "Hinterbliebenen- / Witwenrente",
 	"financial.options.none_of_these": "Nein, ich erhalte keine Rente",
-	"financial.questions.amount_net_hint": "Monatlicher Netto-Betrag",
+	"financial.questions.amount_gross_hint": "Monatlicher Brutto-Betrag",
 	"financial.questions.account_holder_label": "Kontoinhaber:in",
 	"financial.questions.account_holder_placeholder": "Helmut Klar",
 	"financial.questions.iban_label": "IBAN",
@@ -363,7 +363,6 @@ describe("ApplicationIncomeAssetsQuestions", () => {
 						iban: "DE89370400441234567890",
 						bic: "WELADED1BER",
 					},
-					monthlyIncome: 650,
 					validateEntireForm: false,
 				},
 			});
@@ -566,7 +565,6 @@ describe("ApplicationIncomeAssetsQuestions", () => {
 						iban: "DE89370400441234567890",
 						bic: null,
 					},
-					monthlyIncome: 0,
 					validateEntireForm: false,
 				},
 			});

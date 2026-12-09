@@ -236,7 +236,7 @@ def _infer_clean_type_from_column(column) -> Tuple[str, list]:
     if enum_values:
         return f"Enum ({', '.join(enum_values)})", list(enum_values)
 
-    py_type = column.type.python_type
+    py_type = getattr(column.type, "data_type", column.type).python_type
     if py_type is bool:
         return "Boolean", []
     if py_type in (datetime.date, datetime.datetime):

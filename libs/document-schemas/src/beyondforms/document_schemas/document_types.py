@@ -457,7 +457,7 @@ class PensionNotice(BaseDocument):
         None,
         description="The date the pension entitlement ended, e.g. because the recipient will transfer to pension of old age.",
     )
-    monthly_amount: Optional[RobustPositiveDecimal] = Field(None, description="The total monthly pension amount.")
+    monthly_amount: Optional[RobustPositiveDecimal] = Field(None, description="The total monthly gross pension amount (Bruttorente), before health and care insurance contributions are deducted.")
     back_pay_amount: Optional[RobustPositiveDecimal] = Field(
         None, description="The amount of back pay for the pension entitlement."
     )

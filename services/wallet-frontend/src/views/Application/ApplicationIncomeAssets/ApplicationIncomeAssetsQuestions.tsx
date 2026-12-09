@@ -25,7 +25,6 @@ import {
 	storedEmploymentIncome,
 	storedIncomeAmounts,
 	storedIncomeOptions,
-	totalIncome,
 	type IncomeAmounts,
 	type WizardSaveResult,
 } from "./incomeAssetsHelpers";
@@ -122,10 +121,7 @@ export const ApplicationIncomeAssetsQuestions: React.FC = () => {
 	const initPension = React.useCallback(
 		(entries: IncomeEntry[]) => {
 			const stored = storedIncomeOptions(PENSION_INCOME_TYPES, entries);
-			const extractedAmount =
-				extracted?.monthly_income ||
-				extracted?.monthly_amount ||
-				extracted?.amount_pension;
+			const extractedAmount = extracted?.monthly_amount;
 			// a pension notice the user just uploaded fills an unanswered page
 			if (stored.length === 0 && extractedAmount) {
 				setPensionTypes(["retirement"]);
@@ -486,12 +482,6 @@ export const ApplicationIncomeAssetsQuestions: React.FC = () => {
 			return;
 		}
 
-		const monthlyIncome = totalIncome([
-			...incomeRows(PENSION_INCOME_TYPES, pensionTypes, pensionAmounts),
-			...employmentRows(employmentType, employmentAmount),
-			...incomeRows(OTHER_INCOME_TYPES, otherIncomeTypes, otherIncomeAmounts),
-		]);
-
 		try {
 			const result = await updateSection({
 				section: "financial",
@@ -502,7 +492,6 @@ export const ApplicationIncomeAssetsQuestions: React.FC = () => {
 						iban: normalizedIban || null,
 						bic: bic.replace(/\s+/g, "").toUpperCase() || null,
 					},
-					...(monthlyIncome !== null && { monthlyIncome }),
 					validateEntireForm: false,
 				},
 			});

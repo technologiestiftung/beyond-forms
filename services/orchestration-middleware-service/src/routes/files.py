@@ -642,7 +642,6 @@ def verify_document(
         "heating_costs",
         "hot_water_costs",
         "living_area",
-        "monthly_income",
         "number_of_rooms",
         "date_of_birth",
         "legal_gender",
@@ -724,7 +723,7 @@ def verify_document(
 
         # Convert string dates/decimals back to Python types before DB save
         if value is not None and value != "":
-            if db_field in {"rent_total", "heating_costs", "hot_water_costs", "living_area", "monthly_income"}:
+            if db_field in {"rent_total", "heating_costs", "hot_water_costs", "living_area"}:
                 try:
                     value = decimal.Decimal(str(value))
                 except (decimal.InvalidOperation, ValueError):
@@ -764,18 +763,14 @@ def verify_document(
     # Update status
     doc.status = DocumentStatusType.VERIFIED
 
+    pension_income = profile_sync.get("pension_income")
     if slot_id == "pension_notice":
         # A verified Rentenbescheid proves the applicant has pension income, so make sure
         # the applicant has a row for its kind of pension, carrying the verified amount when one was
         # confirmed. on_conflict_do_nothing targets the partial unique index on
         # (user_id, income_type) WHERE person_id IS NULL, so this can't race a concurrent
         # verification into a duplicate row the way a separate pre-check + insert could.
-        verified_amount = None
-        if payload.verified_fields and "monthly_amount" in payload.verified_fields:
-            try:
-                verified_amount = decimal.Decimal(str(local_raw_data["monthly_amount"]))
-            except (decimal.InvalidOperation, KeyError, TypeError, ValueError):
-                verified_amount = None
+        verified_amount = decimal.Decimal(str(pension_income)) if pension_income is not None else None
 
         notice_kind = pension_kind(local_raw_data.get("pension_reason"))
         insert_stmt = (

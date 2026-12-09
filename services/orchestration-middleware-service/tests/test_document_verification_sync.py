@@ -177,6 +177,7 @@ def test_verify_document_safety_gates(mock_post, mock_db):
     mock_user.authentik_id = "auth-id-original"
 
     mock_doc = MagicMock(spec=DbDocument)
+
     mock_doc.document_id = document_id
     mock_doc.document_type = "id_card"
     mock_doc.raw_data = {
@@ -315,7 +316,6 @@ def test_verify_document_custom_field_mappings(mock_post, mock_db):
     # Setup mock user
     mock_user = MagicMock(spec=DbUser)
     mock_user.rent_total = None
-    mock_user.monthly_income = None
 
     # Setup mock document
     mock_doc = MagicMock(spec=DbDocument)

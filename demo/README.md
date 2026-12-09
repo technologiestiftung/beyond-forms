@@ -156,8 +156,7 @@ computes its own milestone client-side and is unaffected. Filed, not papered ove
 response reports both numbers.
 
 **Facts the schema cannot hold.** Each persona's `research.not_representable` lists them.
-Across the three: household-member income (Helmut is a couple — his €450 plus his wife's
-€320, but `users` has a single `monthly_income` scalar), insurance costs (€120 and €290, even
+Across the three: insurance costs (€120 and €290, even
 though Helmut's User Story 9 is specifically about insurance being coverable), decentralised
 hot-water supply, and duration of benefit receipt beyond free text. All filed as gaps.
 

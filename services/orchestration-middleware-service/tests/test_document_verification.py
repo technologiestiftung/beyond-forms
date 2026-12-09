@@ -125,6 +125,7 @@ def test_verify_document_safe_type_coercion_for_empty_strings(mock_post, mock_db
     mock_user.rent_total = None
 
     mock_doc = MagicMock(spec=DbDocument)
+
     mock_doc.document_id = document_id
     mock_doc.raw_data = {
         "date_of_birth": "",
@@ -180,6 +181,7 @@ def test_delete_document_endpoint_transaction_safety(mock_db):
     mock_file.object_name = "test-object"
 
     mock_doc = MagicMock(spec=DbDocument)
+
     mock_doc.document_id = document_id
     mock_doc.fk_file = mock_file
 
@@ -361,6 +363,7 @@ def test_verify_document_splits_fullname_success(mock_post, mock_db):
     mock_user.last_name = ""
 
     mock_doc = MagicMock(spec=DbDocument)
+
     mock_doc.document_id = document_id
     mock_doc.raw_data = {"full_name": "Helmut Karl Klar"}
 
@@ -408,6 +411,7 @@ def test_verify_document_maps_health_insurance_enum_to_pascalcase(mock_post, moc
     mock_user.health_insurance_status = ""
 
     mock_doc = MagicMock(spec=DbDocument)
+
     mock_doc.document_id = document_id
     mock_doc.raw_data = {"health_insurance_status": "compulsory_insurance"}
 
@@ -446,6 +450,7 @@ def test_verify_document_maps_tenancy_status_boolean(mock_post, mock_db):
     mock_user.tenancy_status = ""
 
     mock_doc = MagicMock(spec=DbDocument)
+
     mock_doc.document_id = document_id
     mock_doc.raw_data = {"is_main_tenant": True}
 
@@ -492,12 +497,13 @@ def test_pension_kind_follows_the_reason_on_the_notice(reason, kind):
 
 
 @patch("requests.post")
-def test_verify_document_pension_notice_persists_verified_amount(mock_post, mock_db):
+def test_verify_document_persists_verified_pension_amount(mock_post, mock_db):
     document_id = uuid.uuid4()
     mock_user = MagicMock(spec=DbUser)
     mock_user.id = uuid.uuid4()
 
     mock_doc = MagicMock(spec=DbDocument)
+
     mock_doc.document_id = document_id
     mock_doc.document_type = "pension_notice"
     mock_doc.raw_data = {"monthly_amount": "650.00"}
@@ -521,7 +527,7 @@ def test_verify_document_pension_notice_persists_verified_amount(mock_post, mock
     mock_resp.status_code = 200
     mock_resp.json.return_value = {
         "status": "success",
-        "profile_sync": {"monthly_income": 650.0},
+        "profile_sync": {"pension_income": 650.0},
     }
     mock_post.return_value = mock_resp
 
@@ -565,7 +571,7 @@ def test_verify_document_pension_notice_keeps_a_pension_named_by_kind(mock_post,
         return query_mock
 
     mock_db.query.side_effect = db_query_side_effect
-    mock_post.return_value = Mock(status_code=200, json=lambda: {"status": "success", "profile_sync": {}})
+    mock_post.return_value = Mock(status_code=200, json=lambda: {"status": "success", "profile_sync": {"pension_income": 650.0}})
 
     response = client.post(
         f"/api/v1/documents/{document_id}/verify",
@@ -606,7 +612,7 @@ def test_verify_document_pension_notice_overrides_rows_that_said_no_pension(mock
         return query_mock
 
     mock_db.query.side_effect = db_query_side_effect
-    mock_post.return_value = Mock(status_code=200, json=lambda: {"status": "success", "profile_sync": {}})
+    mock_post.return_value = Mock(status_code=200, json=lambda: {"status": "success", "profile_sync": {"pension_income": 650.0}})
 
     response = client.post(
         f"/api/v1/documents/{document_id}/verify",
@@ -635,6 +641,7 @@ def test_verify_document_pension_notice_without_verified_amount_only_ensures_row
     mock_user.id = uuid.uuid4()
 
     mock_doc = MagicMock(spec=DbDocument)
+
     mock_doc.document_id = document_id
     mock_doc.document_type = "pension_notice"
     mock_doc.raw_data = {"monthly_amount": "650.00"}
@@ -658,7 +665,7 @@ def test_verify_document_pension_notice_without_verified_amount_only_ensures_row
     mock_resp.status_code = 200
     mock_resp.json.return_value = {
         "status": "success",
-        "profile_sync": {"monthly_income": 650.0},
+        "profile_sync": {"pension_income": 650.0},
     }
     mock_post.return_value = mock_resp
 
