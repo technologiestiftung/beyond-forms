@@ -1,10 +1,11 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useChatStore } from "../../store/useChatStore";
 import * as Icons from "../ui/Icons";
 import { AppRoutes } from "../../constants/routes";
 import { useNavigate } from "react-router-dom";
 import { useUIStore } from "../../store/useUIStore";
+import { chatService } from "../../services/chat";
 
 interface ChatFormProps {
 	submitUserMessage: (text: string) => void;
@@ -15,13 +16,67 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 	const isLoading = useChatStore((s) => s.isLoading);
 	const [inputValue, setInputValue] = useState("");
 	const closeChat = useUIStore((s) => s.closeChat);
+	const stopRecording = useRef<(() => void) | null>(null);
+	// input text before the utterance currently being transcribed
+	const committed = useRef("");
+	const [recording, setRecording] = useState(false);
+	const [micError, setMicError] = useState(false);
 
-	const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+	const stop = () => {
+		stopRecording.current?.();
+		stopRecording.current = null;
+		setRecording(false);
+	};
+
+	const toggleRecording = async () => {
+		if (stopRecording.current) {
+			stop();
+			return;
+		}
+		setMicError(false);
+		try {
+			committed.current =
+				inputValue && !inputValue.endsWith(" ") ? `${inputValue} ` : inputValue;
+			stopRecording.current = await chatService.startTranscription(
+				(utterance, final) => {
+					setInputValue(committed.current + utterance);
+					if (final) {
+						committed.current += `${utterance} `;
+					}
+				},
+				(failed) => {
+					stop();
+					setMicError(failed);
+				},
+			);
+			setRecording(true);
+		} catch {
+			setMicError(true);
+		}
+	};
+
+	useEffect(() => () => stopRecording.current?.(), []);
+
+	const textarea = useRef<HTMLTextAreaElement>(null);
+	useEffect(() => {
+		const el = textarea.current;
+		if (el) {
+			el.style.height = "auto";
+			// scrollHeight leaves out the border, which border-box height includes
+			el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+			if (recording) {
+				el.scrollTop = el.scrollHeight;
+			}
+		}
+	}, [inputValue, recording]);
+
+	const handleSubmit = (e: React.FormEvent) => {
 		e.preventDefault();
 		const text = inputValue.trim();
 		if (!text) {
 			return;
 		}
+		stop();
 		submitUserMessage(text);
 		setInputValue("");
 	};
@@ -35,7 +90,7 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 
 	return (
 		<div className="bg-white border-t border-brand-border-subtle px-5 py-4 shrink-0">
-			<form onSubmit={handleSubmit} className="flex gap-2 items-center">
+			<form onSubmit={handleSubmit} className="flex gap-2 items-end">
 				<button
 					type="button"
 					onClick={handleNavigation}
@@ -44,18 +99,42 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 				>
 					<Icons.PaperclipIcon className="size-5" />
 				</button>
-				<input
-					type="text"
+				<textarea
+					ref={textarea}
+					rows={1}
 					name="message"
 					value={inputValue}
 					onChange={(e) => setInputValue(e.target.value)}
+					onKeyDown={(e) => {
+						if (
+							e.key === "Enter" &&
+							!e.shiftKey &&
+							!e.nativeEvent.isComposing
+						) {
+							handleSubmit(e);
+						}
+					}}
 					placeholder={t("input_placeholder")}
 					aria-label={t("input_placeholder")}
 					autoComplete="off"
 					disabled={isLoading}
 					data-testid="chat-input"
-					className="flex-1 h-12 px-4 bg-white border border-brand-border-subtle rounded-2xl text-body text-brand-black placeholder:text-brand-black/70 outline-none focus:border-brand-primary transition-colors disabled:opacity-60"
+					className="flex-1 min-w-0 min-h-12 max-h-36 py-3 px-4 resize-none bg-white border border-brand-border-subtle rounded-2xl text-body text-brand-black placeholder:text-brand-black/70 outline-none focus:border-brand-primary transition-colors disabled:opacity-60"
 				/>
+				<button
+					type="button"
+					onClick={toggleRecording}
+					data-testid="chat-mic"
+					className={`size-12 flex items-center justify-center rounded-full text-white disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary-blue-500 transition-colors shrink-0 ${recording ? "bg-red-600 hover:bg-red-600/90 animate-pulse" : "bg-primary-blue-500 hover:bg-primary-blue-500/90"}`}
+					aria-label={t(recording ? "stop_recording" : "record")}
+					aria-pressed={recording}
+				>
+					{recording ? (
+						<Icons.StopIcon className="size-5" />
+					) : (
+						<Icons.MicIcon className="size-5" />
+					)}
+				</button>
 				<button
 					type="submit"
 					disabled={!inputValue.trim() || isLoading}
@@ -70,6 +149,11 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 					)}
 				</button>
 			</form>
+			{micError && (
+				<p role="alert" className="mt-2 text-sm text-red-600">
+					{t("transcribe_error")}
+				</p>
+			)}
 		</div>
 	);
 };

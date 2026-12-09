@@ -35,6 +35,24 @@ export class MockChatService implements IChatService {
 		options.onDone();
 	}
 
+	async startTranscription(
+		onText: (utterance: string, final: boolean) => void,
+		onEnd: (failed: boolean) => void,
+	): Promise<() => void> {
+		const words = ["Kann", "ich", "Grundsicherung", "bekommen?"];
+		let count = 0;
+		const timer = setInterval(() => {
+			if (count < words.length) {
+				count += 1;
+				onText(words.slice(0, count).join(" "), count === words.length);
+			} else {
+				clearInterval(timer);
+				onEnd(false);
+			}
+		}, 300);
+		return () => clearInterval(timer);
+	}
+
 	async newChat(): Promise<void> {
 		this.replyIndex = 0;
 		await new Promise((resolve) => setTimeout(resolve, 100));

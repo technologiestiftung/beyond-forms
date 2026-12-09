@@ -27,4 +27,8 @@ export interface IChatService {
 	/** Answers a tool call the frontend handles, such as a chat card the user clicked. */
 	sendToolResult(options: SendToolResultOptions): Promise<void>;
 	newChat(): Promise<void>;
+	startTranscription(
+		onText: (utterance: string, final: boolean) => void,
+		onEnd: (failed: boolean) => void,
+	): Promise<() => void>;
 }

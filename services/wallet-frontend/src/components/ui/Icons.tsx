@@ -24,6 +24,8 @@ import {
 	Euro,
 	Plus,
 	Loader2,
+	Mic,
+	Square,
 } from "lucide-react";
 
 interface IconProps {
@@ -126,6 +128,14 @@ export const SendIcon: React.FC<IconProps> = ({ className }) => (
 
 export const PaperclipIcon: React.FC<IconProps> = ({ className }) => (
 	<Paperclip className={className} strokeWidth={2.5} aria-hidden="true" />
+);
+
+export const MicIcon: React.FC<IconProps> = ({ className }) => (
+	<Mic className={className} strokeWidth={2.5} aria-hidden="true" />
+);
+
+export const StopIcon: React.FC<IconProps> = ({ className }) => (
+	<Square className={className} strokeWidth={2.5} aria-hidden="true" />
 );
 
 export const LoaderIcon: React.FC<IconProps> = ({ className }) => (
