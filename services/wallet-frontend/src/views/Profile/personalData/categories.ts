@@ -100,7 +100,7 @@ export const PROFILE_CATEGORIES: ProfileCategory[] = [
 		id: "financial",
 		labelKey: "personal.groups.financial",
 		Section: FinancialSection,
-		completionFields: ["monthlyIncome", "bankName", "accountHolder", "iban"],
+		completionFields: ["bankName", "accountHolder", "iban"],
 	},
 	{
 		id: "health",

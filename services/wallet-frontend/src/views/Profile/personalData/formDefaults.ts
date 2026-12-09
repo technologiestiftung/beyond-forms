@@ -180,7 +180,6 @@ export const FIELD_SECTION: Record<string, keyof Profile> = {
 	isLivingAreaUsedCommercially: "housing",
 	commerciallyUsedAreaSqm: "housing",
 	// financial
-	monthlyIncome: "financial",
 	incomeEntries: "financial",
 	hasAssets: "financial",
 	assetsDescription: "financial",

@@ -75,7 +75,6 @@ class ProfileBase(BaseModel):
     nationality: Optional[CoercedCountry] = None
     second_nationality: Optional[CoercedCountry] = None
     birth_name: Optional[NonEmptyString] = None
-    monthly_income: Optional[Money] = None
     is_care_dependent: Optional[bool] = None
     inpatient_facility_last_residence: Optional[NonEmptyString] = None
     reduced_work_capacity_start_date: Optional[CoercedDate] = None
@@ -344,7 +343,6 @@ class AssociatedPersonProfile(ProfileBase):
     sort_order: Optional[NonNegativeInt] = None
     relationship_to_applicant: Optional[NonEmptyString] = None
     employment_status: Optional[NonEmptyString] = None
-    monthly_pension_income: Optional[Money] = None
     has_own_income: Optional[bool] = None
     is_alimony_obligated: Optional[bool] = None
     inpatient_facility_assigned_from: Optional[CoercedDate] = None

@@ -118,7 +118,6 @@ describe("Profile Transformation Utilities", () => {
 						account_holder: "Sandor",
 						iban: "DE89370400441234567890",
 					},
-					monthly_income: 1000,
 					has_assets: false,
 				},
 				household: {
@@ -286,7 +285,6 @@ describe("Profile Transformation Utilities", () => {
 						iban: "DE89370400441234567890",
 						bic: "BANKDEBBXXX",
 					},
-					monthlyIncome: 1000,
 					hasAssets: false,
 					hasAppliedForBenefitsAwaitingDecision: true,
 					benefitsAwaitingDecisionType: "Pension",

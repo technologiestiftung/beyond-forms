@@ -210,7 +210,7 @@ curl -s "$API/api/v1/documents/$DOC/file" -H "$H" -o document.pdf
 To answer a question about the person — "how much is their rent?", "which documents are still missing?" — read the record rather than asking the service to describe it:
 
 ```bash
-curl -s "$API/profile" -H "$H" | jq '{rent_total, heating_costs, monthly_income}'
+curl -s "$API/profile" -H "$H" | jq '{rent_total, heating_costs, income_entries}'
 curl -s "$API/files"   -H "$H" | jq -r '.[] | select(.status!="verified") | .document_type'
 ```
 
@@ -240,7 +240,7 @@ This is the end-to-end job: work out what to ask, collect it, store it, get the 
 
 | | Shape | Where it is used |
 |---|---|---|
-| **Wallet profile** | flat keys — `first_name`, `rent_total`, `monthly_income` | `POST $API/profile`, persisted to the user's record, and what the PDF export reads |
+| **Wallet profile** | flat keys — `first_name`, `rent_total`, `heating_costs` | `POST $API/profile`, persisted to the user's record, and what the PDF export reads |
 | **Form schema** | nested dotted paths — `applicant_information.applicant_personal_details.citizenship` | the validation engine's wizard definition and `/validate-form` |
 
 The interview logic is written in the form schema's vocabulary; what you save is in the wallet's. Translating between them is your job, and the names do not always correspond.

@@ -220,7 +220,6 @@ export type IncomeEntry = z.infer<typeof IncomeEntrySchema>;
 
 export const FinancialDataSchema = z.object({
 	incomeEntries: z.array(IncomeEntrySchema).optional(),
-	monthlyIncome: z.number().nonnegative().optional().nullable(),
 	hasAssets: z.boolean().optional(),
 	assetsDescription: z.string().max(1000).optional(),
 	assetsTypes: z.array(z.string()).optional(),

@@ -45,6 +45,8 @@ from beyondforms.db_schema.enums import (
 
 ISO_COUNTRY = DOMAIN('iso_country', CHAR(2), constraint_name='iso_country_check', check="VALUE ~ '^[A-Z]{2}$'", create_type=False)
 MONEY_NONNEG = DOMAIN('money_nonneg', NUMERIC(10, 2), constraint_name='money_nonneg_check', check='VALUE >= 0', create_type=False)
+MONTHLY_AMOUNT_DESCRIPTION = 'Euro per month. Convert an amount stated for another period first, e.g. a yearly amount divided by 12'
+GROSS_MONTHLY_AMOUNT_DESCRIPTION = f'Gross amount before taxes and social insurance contributions. {MONTHLY_AMOUNT_DESCRIPTION}'
 
 
 def pg_enum(enum_cls: type[StrEnum], name: str) -> Enum:
@@ -161,7 +163,6 @@ class UsersBase(SQLModel):
     residence_status: Optional[str] = Field(default=None, max_length=255)
     identification_numbers: Optional[str] = Field(default=None, max_length=255, description='National personal identification number of the person\'s country of origin, if any')
     tax_id: Optional[str] = Field(default=None, max_length=255)
-    monthly_income: Optional[decimal.Decimal] = Field(default=None, ge=0, sa_type=MONEY_NONNEG)
     has_assets: Optional[bool] = None
     assets_description: Optional[str] = Field(default=None, max_length=1000, sa_type=Text)
     has_costly_medical_nutrition: Optional[bool] = None
@@ -461,8 +462,6 @@ class AssociatedPersonsBase(SQLModel):
     second_nationality: Optional[str] = Field(default=None, schema_extra={"pattern": r"^[A-Z]{2}$"}, sa_type=ISO_COUNTRY)
     relationship_to_applicant: Optional[str] = Field(default=None, max_length=255)
     employment_status: Optional[str] = Field(default=None, max_length=255)
-    monthly_income: Optional[decimal.Decimal] = Field(default=None, ge=0, sa_type=MONEY_NONNEG)
-    monthly_pension_income: Optional[decimal.Decimal] = Field(default=None, ge=0, sa_type=MONEY_NONNEG)
     has_own_income: Optional[bool] = None
     is_alimony_obligated: Optional[bool] = None
     is_german_citizen: Optional[bool] = None
@@ -767,7 +766,7 @@ class ConversationMessages(ConversationMessagesBase, table=True):
 
 class ExpenseEntriesBase(SQLModel):
     expense_type: ExpenseType = Field(sa_type=pg_enum(ExpenseType, 'expense_type'))
-    monthly_amount: Optional[decimal.Decimal] = Field(default=None, ge=0, sa_type=MONEY_NONNEG)
+    monthly_amount: Optional[decimal.Decimal] = Field(default=None, ge=0, sa_type=MONEY_NONNEG, description=MONTHLY_AMOUNT_DESCRIPTION)
     note: Optional[str] = Field(default=None, max_length=255)
 
 
@@ -807,7 +806,7 @@ class ExpenseEntries(ExpenseEntriesBase, table=True):
 
 class IncomeEntriesBase(SQLModel):
     income_type: IncomeType = Field(sa_type=pg_enum(IncomeType, 'income_type'))
-    monthly_amount: Optional[decimal.Decimal] = Field(default=None, ge=0, sa_type=MONEY_NONNEG)
+    monthly_amount: Optional[decimal.Decimal] = Field(default=None, ge=0, sa_type=MONEY_NONNEG, description=GROSS_MONTHLY_AMOUNT_DESCRIPTION)
     awarding_office: Optional[str] = Field(default=None, max_length=255)
     reference_no: Optional[str] = Field(default=None, max_length=255)
 

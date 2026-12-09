@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from app.domain.ocr_field_mappings import (
     ADDRESS_PROFILE_COMPONENTS,
     ALLOWED_PROFILE_FIELDS,
+    OCR_PENSION_INCOME_FIELDS,
     OCR_TO_PROFILE_FIELD_MAP,
 )
 from app.domain.profile import AssociatedPersonProfile, Profile
@@ -74,6 +75,11 @@ def validate_document_verified_fields(document_type: str, fields: dict[str, Any]
                     result.errors.setdefault(ocr_field, []).extend(field_errors)
                 elif validated_val is not None:
                     result.profile_sync[component] = validated_val
+            continue
+
+        if ocr_field in OCR_PENSION_INCOME_FIELDS:
+            if result.validated_fields.get(ocr_field) is not None:
+                result.profile_sync["pension_income"] = result.validated_fields[ocr_field]
             continue
 
         profile_field = OCR_TO_PROFILE_FIELD_MAP.get(ocr_field, ocr_field)

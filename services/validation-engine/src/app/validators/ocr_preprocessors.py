@@ -2,6 +2,8 @@ import re
 import decimal
 import datetime
 from typing import Any, Optional
+
+import pycountry
 from beyondforms.db_schema.enums import GenderType, MaritalStatusType
 
 def clean_decimal_string(val: Any) -> Optional[decimal.Decimal]:
@@ -83,3 +85,15 @@ def normalize_marital_status(val: Any) -> Any:
     if isinstance(val, str):
         return _MARITAL_STATUS_MAP.get(val.strip().upper(), val)
     return val
+
+# ID documents print the ICAO alpha-3 code, German ID cards just "D", a Meldebescheinigung the adjective
+_COUNTRY_ALIASES = {"D": "DE", "DEUTSCH": "DE"}
+
+def normalize_country_code(val: Any) -> Any:
+    if not isinstance(val, str):
+        return val
+    code = val.strip().upper()
+    if code in _COUNTRY_ALIASES:
+        return _COUNTRY_ALIASES[code]
+    country = pycountry.countries.get(alpha_3=code) if len(code) == 3 else None
+    return country.alpha_2 if country else code

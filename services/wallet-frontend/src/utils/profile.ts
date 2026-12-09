@@ -1010,7 +1010,6 @@ export function performMockAutoVerification(
 				iban: "DE65940594210000123456",
 				bic: "WELADED1BER",
 			},
-			monthlyIncome: 650,
 			incomeEntries: [
 				...(profile.financial?.incomeEntries ?? []).filter(
 					(row) => row.incomeType !== "Old-Age Pension",

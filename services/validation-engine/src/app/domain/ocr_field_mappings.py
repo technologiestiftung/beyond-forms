@@ -18,7 +18,6 @@ ALLOWED_PROFILE_FIELDS = {
     "hot_water_costs",
     "living_area",
     "number_of_rooms",
-    "monthly_income",
     "identification_numbers",
     "pension_insurance_no",
     "iban",
@@ -50,11 +49,13 @@ OCR_TO_PROFILE_FIELD_MAP = {
     "card_number": "identification_numbers",
     "social_security_number": "pension_insurance_no",
     "pension_insurance_number": "pension_insurance_no",
-    "monthly_amount": "monthly_income",
-    "amount_pension": "monthly_income",
     "amount_rent": "rent_total",
     "insurance_name": "health_insurance_provider",
     "account_holder_name": "account_holder",
 }
+
+# OCR fields holding a gross monthly pension, synced as `pension_income`: the orchestrator stores it as an income row.
+# Not amount_pension from bank statements, which is the net amount paid out.
+OCR_PENSION_INCOME_FIELDS = frozenset({"monthly_amount"})
 
 ADDRESS_PROFILE_COMPONENTS = ("street", "house_number", "zip_code", "city", "state")

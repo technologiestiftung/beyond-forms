@@ -278,7 +278,7 @@ export const DocumentReviewView: React.FC = () => {
 						account_holder: "Helmut Klar",
 						iban: "DE65940594210000123456",
 						bic: "WELADED1BER",
-						monthly_income: "650.00",
+						amount_pension: "650.00",
 					};
 				}
 				if (active) {

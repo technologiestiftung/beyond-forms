@@ -917,22 +917,22 @@ value = "false"
 ["p5_mz1.3-et_einnahmehhm2familienname"]
 type = "string"
 description = "Familienname"
-value = "{{ household_members[0] && household_members[0].monthly_pension_income ? household_members[0].last_name : '' }}"
+value = "{{ household_members[0] && household_members[0].income.Pension ? household_members[0].last_name : '' }}"
 
 ["p5_mz1.3-et_einnahmehhm2vorname"]
 type = "string"
 description = "Vorname(n)"
-value = "{{ household_members[0] && household_members[0].monthly_pension_income ? household_members[0].first_name : '' }}"
+value = "{{ household_members[0] && household_members[0].income.Pension ? household_members[0].first_name : '' }}"
 
 ["p5_mz1.3-et_einnahmehhm2art1"]
 type = "string"
 description = "1. Art der Einnahme bzw. keine Einnahmen"
-value = "{{ household_members[0] && household_members[0].monthly_pension_income ? 'Rente' : '' }}"
+value = "{{ household_members[0] && household_members[0].income.Pension ? 'Rente' : '' }}"
 
 ["p5_mz1.3-et_einnahmehhm2art1brutto"]
 type = "string"
 description = "Brutto in EUR"
-value = "{{ household_members[0] ? household_members[0].monthly_pension_income : '' }}"
+value = "{{ household_members[0] && household_members[0].income.Pension ? household_members[0].income.Pension : '' }}"
 
 ["p5_mz1.3-et_einnahmehhm2art1turnus"]
 optional = true

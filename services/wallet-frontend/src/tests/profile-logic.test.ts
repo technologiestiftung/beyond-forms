@@ -279,7 +279,6 @@ describe("Profile Logic: Completeness Indicator Level (3-Tier Progress Signal)",
 							{ incomeType: "Old-Age Pension", monthlyAmount: 650 },
 						],
 						hasAssets: false,
-						monthlyIncome: 650,
 						bankDetails: {
 							iban: "DE1234567890",
 						},

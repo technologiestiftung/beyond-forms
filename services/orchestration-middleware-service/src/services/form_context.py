@@ -157,12 +157,6 @@ def person_context(people: List[AssociatedPersons], money_entries: Iterable[Any]
         person = row_to_dict(row)
         person.update(label_context(person))
         person.update(money_context(money_entries if row.id is not None else (), row.id))
-        # `monthly_pension_income` predates the per-person money grid; without this a pension
-        # recorded only there reaches Wohngeld (which reads the column) but not the forms
-        # that read `income`.
-        if person.get("monthly_pension_income") is not None and "Pension" not in person["income"]:
-            person["income"] = {**person["income"], "Pension": person["monthly_pension_income"]}
-            person["has_any_income"] = True
         people.append(person)
 
     partners = [person for person in people if person["association_type"] in PARTNER_TYPES]

@@ -64,7 +64,6 @@
     "heating_type": "Gasheizung",
     "free_housing_right_holder": null,
 
-    "monthly_income": 290.00,
     "income_entries": [
       { "income_type": "Asylum Seeker Benefits", "monthly_amount": 290.0 }
     ],

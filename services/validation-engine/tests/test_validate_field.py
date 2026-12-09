@@ -78,10 +78,10 @@ def test_validate_fields_rejects_invalid_legal_gender() -> None:
 
 
 def test_validate_fields_checks_columns_only_associated_persons_have() -> None:
-    response = client.post("/validate-fields", json={"fields": {"monthly_pension_income": -5}})
+    response = client.post("/validate-fields", json={"fields": {"sort_order": -1}})
 
     assert response.status_code == 422
-    assert "monthly_pension_income" in response.json()["validation_errors"]
+    assert "sort_order" in response.json()["validation_errors"]
 
 
 def test_validate_fields_rejects_unrecognised_legal_gender() -> None:
@@ -198,7 +198,7 @@ def test_validate_fields_with_document_type_syncs_a_german_marital_status_as_the
     assert response.json()["profile_sync"]["marital_status"] == "Married"
 
 
-def test_validate_fields_with_document_type_syncs_bank_statement_income_fields():
+def test_validate_fields_with_document_type_syncs_bank_statement_fields_but_not_the_net_pension():
     response = client.post(
         "/validate-fields",
         json={
@@ -215,7 +215,7 @@ def test_validate_fields_with_document_type_syncs_bank_statement_income_fields()
     body = response.json()
     assert body["validated_fields"]["amount_pension"] == 650.0
     assert body["validated_fields"]["amount_rent"] == 430.0
-    assert body["profile_sync"]["monthly_income"] == 650.0
+    assert "pension_income" not in body["profile_sync"]
     assert body["profile_sync"]["rent_total"] == 430.0
     assert body["profile_sync"]["iban"] == "DE89370400440532013000"
     assert body["profile_sync"]["account_holder"] == "Helmut Klar"
@@ -236,7 +236,7 @@ def test_validate_fields_with_pension_notice_syncs_to_profile():
     body = response.json()
     assert body["validated_fields"]["monthly_amount"] == 650.0
     assert body["validated_fields"]["pension_insurance_number"] == "33010259M041"
-    assert body["profile_sync"]["monthly_income"] == 650.0
+    assert body["profile_sync"]["pension_income"] == 650.0
     assert body["profile_sync"]["pension_insurance_no"] == "33010259M041"
 
 
@@ -311,3 +311,13 @@ def test_validate_fields_lets_a_value_be_cleared() -> None:
 
     assert response.status_code == 200
     assert response.json()["validated_fields"] == {"iban": None}
+
+
+@pytest.mark.parametrize("raw", ["DEU", "D", "deutsch", "de"])
+def test_validate_fields_with_identity_document_normalises_nationality(raw):
+    response = client.post(
+        "/validate-fields",
+        json={"document_type": "identity_document", "fields": {"nationality": raw}},
+    )
+    assert response.status_code == 200
+    assert response.json()["profile_sync"]["nationality"] == "DE"

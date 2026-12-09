@@ -188,7 +188,6 @@ def test_update_profile_all_fields_success(mock_post, mock_db):
         "identification_numbers": "ID999",
         "tax_id": "TAX999",
         "marital_status": "Single",
-        "monthly_income": 1250.50,
         "has_assets": True,
         "assets_description": "Some valuable items",
         "income_entries": [{"income_type": "Pension"}],
@@ -218,7 +217,6 @@ def test_update_profile_all_fields_success(mock_post, mock_db):
     assert mock_user.identification_numbers == "ID999"
     assert mock_user.tax_id == "TAX999"
     assert mock_user.marital_status == "Single"
-    assert mock_user.monthly_income == 1250.50
     assert mock_user.has_assets is True
     assert mock_user.assets_description == "Some valuable items"
     assert len(mock_user.income_entries) == 1
@@ -371,7 +369,7 @@ def test_update_profile_syncs_district_when_address_changes(mock_post, mock_sync
 
 
 def test_update_profile_negative_income_validation_error(mock_db):
-    payload = {"monthly_income": -100.00}
+    payload = {"income_entries": [{"income_type": "Pension", "monthly_amount": -100.00}]}
     response = client.post("/profile", json=payload)
     assert response.status_code == 422
 
