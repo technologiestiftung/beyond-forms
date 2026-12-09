@@ -36,6 +36,8 @@ def upgrade() -> None:
                existing_type=sa.NUMERIC(precision=10, scale=2),
                type_=postgresql.DOMAIN('money_nonneg', sa.NUMERIC(precision=10, scale=2), constraint_name='money_nonneg_check', check='VALUE >= 0', create_type=False),
                existing_nullable=True)
+    op.execute("UPDATE users SET nationality = NULLIF(UPPER(TRIM(nationality)), ''), "
+               "second_nationality = NULLIF(UPPER(TRIM(second_nationality)), '')")
     op.alter_column('users', 'nationality',
                existing_type=sa.VARCHAR(length=255),
                type_=postgresql.DOMAIN('iso_country', sa.CHAR(length=2), constraint_name='iso_country_check', check="VALUE ~ '^[A-Z]{2}$'", create_type=False),

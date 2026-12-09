@@ -240,6 +240,15 @@ def test_validate_fields_with_pension_notice_syncs_to_profile():
     assert body["profile_sync"]["pension_insurance_no"] == "33010259M041"
 
 
+@pytest.mark.parametrize("amount", ["-650", "abc", ""])
+def test_validate_fields_never_syncs_an_invented_pension_amount(amount):
+    response = client.post(
+        "/validate-fields", json={"document_type": "pension_notice", "fields": {"monthly_amount": amount}}
+    )
+    assert "pension_income" not in (response.json().get("profile_sync") or {})
+    assert response.status_code == (200 if amount == "" else 422)
+
+
 def test_validate_fields_with_document_type_maps_rental_contract_rent_to_profile():
     response = client.post(
         "/validate-fields",

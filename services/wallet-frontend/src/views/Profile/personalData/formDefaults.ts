@@ -76,6 +76,9 @@ export function getSavedProfileFields(
 		...profileData.contact,
 		...profileData.vehicle,
 		...financial,
+		incomeEntries: (financial.incomeEntries ?? []).filter(
+			(row) => hasAmount(row) && !Number.isInteger(row.personSortOrder),
+		),
 		...financial.bankDetails,
 		...profileData.household,
 		...profileData.housing,

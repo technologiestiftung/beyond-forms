@@ -121,8 +121,7 @@ export const ApplicationIncomeAssetsQuestions: React.FC = () => {
 	const initPension = React.useCallback(
 		(entries: IncomeEntry[]) => {
 			const stored = storedIncomeOptions(PENSION_INCOME_TYPES, entries);
-			const extractedAmount =
-				extracted?.monthly_amount || extracted?.amount_pension;
+			const extractedAmount = extracted?.monthly_amount;
 			// a pension notice the user just uploaded fills an unanswered page
 			if (stored.length === 0 && extractedAmount) {
 				setPensionTypes(["retirement"]);
