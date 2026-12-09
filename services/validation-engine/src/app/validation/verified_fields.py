@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from typing import Any
 
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from app.domain.ocr_field_mappings import (
     ADDRESS_PROFILE_COMPONENTS,
@@ -9,6 +9,7 @@ from app.domain.ocr_field_mappings import (
     OCR_PENSION_INCOME_FIELDS,
     OCR_TO_PROFILE_FIELD_MAP,
 )
+from app.domain.field_types import Money
 from app.domain.profile import AssociatedPersonProfile, Profile
 from app.validation.address import parse_address
 from app.validation.error_formatting import format_validation_errors
@@ -78,8 +79,12 @@ def validate_document_verified_fields(document_type: str, fields: dict[str, Any]
             continue
 
         if ocr_field in OCR_PENSION_INCOME_FIELDS:
-            if result.validated_fields.get(ocr_field) is not None:
-                result.profile_sync["pension_income"] = result.validated_fields[ocr_field]
+            if raw_value is None or raw_value == "":
+                continue
+            try:
+                result.profile_sync["pension_income"] = TypeAdapter(Money).validate_python(raw_value)
+            except ValidationError as error:
+                result.errors[ocr_field] = format_validation_errors(error.errors())
             continue
 
         profile_field = OCR_TO_PROFILE_FIELD_MAP.get(ocr_field, ocr_field)
