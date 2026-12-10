@@ -12,6 +12,9 @@
 	"input_placeholder": "Type a message",
 	"send": "Send message",
 	"upload": "Upload document",
+	"record": "Start voice input",
+	"stop_recording": "Stop recording",
+	"transcribe_error": "Could not transcribe your recording. Please try again.",
 	"error": {
 		"general": "We could not send your message. Please try again later.",
 		"dismiss": "Dismiss"

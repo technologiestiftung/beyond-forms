@@ -9,12 +9,14 @@ from typing import Optional
 import os
 import uuid
 
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, WebSocket
 from fastapi.responses import StreamingResponse
 
 from pydantic import ValidationError
 from pydantic.fields import FieldInfo
 from sqlalchemy.orm import Session
+from google import genai
+from google.genai import types as genai_types
 from litellm import acompletion
 from langfuse import get_client, observe, propagate_attributes
 
@@ -51,7 +53,7 @@ from src.services.user_service import (
 )
 from src.services.conversation_service import ConversationService, get_conversation_service
 from src.services.rag_service import search_knowledge_base
-from beyondforms.auth import User as AuthUser, require_authenticated_user
+from beyondforms.auth import User as AuthUser, get_current_user, require_authenticated_user
 from src.tools import AVAILABLE_TOOLS, SHOW_CARD_TOOL_NAME
 from src.chat_cards import (
     APPLICATION_DONE_PROMPT,
@@ -107,6 +109,8 @@ _ENUM_ALLOWED_VALUES: dict[str, str] = {
 MAX_TOOL_CALL_ROUNDS = 5
 CHAT_CONTEXT_WINDOW_SIZE = int(os.getenv("CHAT_CONTEXT_WINDOW_SIZE", "20"))
 MAX_CARD_ANSWER_LENGTH = 4000
+TRANSCRIBE_MODEL = "gemini-3.5-transcribe-live"
+TRANSCRIBE_NO_SPEECH_TIMEOUT_SECONDS = 10
 # the validation engine answers from a local decision tree in milliseconds; past this the reply
 # goes out without a card instead of keeping the user waiting
 CARD_EVALUATION_TIMEOUT_SECONDS = 3
@@ -775,6 +779,54 @@ async def handle_chat_stream(
             yield encoder.encode(RunFinishedEvent(thread_id=thread_id, run_id=run_id))
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+
+@router.websocket("/ws/transcribe")
+async def transcribe_live(websocket: WebSocket, token: str | None = None):
+    """Relays 24 kHz PCM16 from the browser to Gemini Live and streams the transcript back,
+    ending once the speaker goes quiet. Uses google-genai because litellm's realtime proxy
+    drops the interim transcripts that make the text appear word by word."""
+    if not await get_current_user(token=token):
+        await websocket.close(code=4003)
+        return
+    await websocket.accept()
+
+    client = genai.Client(vertexai=True, project=os.getenv("GCLOUD_PROJECT"), location="global")
+    config = genai_types.LiveConnectConfig(response_modalities=["TEXT"], input_audio_transcription={})
+    async with client.aio.live.connect(model=TRANSCRIBE_MODEL, config=config) as session:
+
+        async def upstream():
+            async for chunk in websocket.iter_bytes():
+                await session.send_realtime_input(audio=genai_types.Blob(data=chunk, mime_type="audio/pcm;rate=24000"))
+
+        async def downstream():
+            try:
+                async with asyncio.timeout(TRANSCRIBE_NO_SPEECH_TIMEOUT_SECONDS) as no_speech:
+                    while True:  # receive() ends with each model turn
+                        async for message in session.receive():
+                            activity = message.voice_activity and message.voice_activity.voice_activity_type
+                            if activity == "ACTIVITY_START":
+                                no_speech.reschedule(None)
+                            content = message.server_content
+                            # interim text is the utterance so far; the final one closes it
+                            for transcription, final in (
+                                (content and content.interim_input_transcription, False),
+                                (content and content.input_transcription, True),
+                            ):
+                                if transcription and transcription.text:
+                                    await websocket.send_json({"text": transcription.text, "final": final})
+                            if activity == "ACTIVITY_END":
+                                return
+            except TimeoutError:
+                return
+
+        tasks = [asyncio.create_task(upstream()), asyncio.create_task(downstream())]
+        done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in pending:
+            task.cancel()
+        for task in done:
+            task.result()
+    await websocket.close()
 
 
 @router.post("/chat/new")

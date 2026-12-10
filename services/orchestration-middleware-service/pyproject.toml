@@ -32,6 +32,7 @@ dependencies = [
     "sqlmodel~=0.0.48",
     "alembic~=1.20.1",
     "langfuse~=5.2.0",
+    "google-genai~=2.34",
 ]
 
 [tool.uv.sources]

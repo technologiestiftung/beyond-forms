@@ -8,7 +8,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-11-23T13:57:46.457813Z"
+exclude-newer = "2026-11-25T15:56:15.471117Z"
 exclude-newer-span = "P14D"
 
 [manifest]
@@ -3148,6 +3148,7 @@ dependencies = [
     { name = "google-cloud-aiplatform" },
     { name = "google-cloud-pubsub" },
     { name = "google-cloud-storage" },
+    { name = "google-genai" },
     { name = "httpx" },
     { name = "json5" },
     { name = "langfuse" },
@@ -3186,6 +3187,7 @@ requires-dist = [
     { name = "google-cloud-aiplatform", specifier = "~=1.165" },
     { name = "google-cloud-pubsub", specifier = "~=2.43" },
     { name = "google-cloud-storage", specifier = "~=3.17" },
+    { name = "google-genai", specifier = "~=2.34" },
     { name = "httpx", specifier = "~=0.28.1" },
     { name = "json5", specifier = "~=0.17.3" },
     { name = "langfuse", specifier = "~=5.2.0" },

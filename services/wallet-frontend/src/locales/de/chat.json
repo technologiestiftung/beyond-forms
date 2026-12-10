@@ -12,6 +12,9 @@
 	"input_placeholder": "Nachricht eingeben",
 	"send": "Nachricht senden",
 	"upload": "Dokument hochladen",
+	"record": "Spracheingabe starten",
+	"stop_recording": "Aufnahme beenden",
+	"transcribe_error": "Die Aufnahme konnte nicht umgewandelt werden. Bitte versuche es erneut.",
 	"error": {
 		"general": "Die Nachricht konnte nicht gesendet werden. Bitte versuche es später erneut.",
 		"dismiss": "Schließen"
