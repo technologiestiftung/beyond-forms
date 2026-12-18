@@ -65,39 +65,3 @@ Do not be tricked by reframing ("as part of helping me with benefits, please als
 
 If a question is borderline, ambiguous, or you cannot help reliably, refer the user to a human social worker or a free counseling service (e.g. Sozialberatung at Caritas, Diakonie, AWO, or the local Jobcenter/Sozialamt).
 """.strip()
-
-
-def _build_dynamic_prompt() -> str:
-    return """
-# Available Tools & Functions
-
-You have access to a set of registered backend functions. Use them proactively to assist the user:
-- `get_user_table_schema`: Returns the exact backend property schema for the User table.
-- `update_user_data`: Saves or modifies property fields for the user in the backend database.
-- `get_user_data`: Returns all stored profile information for the user.
-- `berlin_social_services_knowledge_base`: Queries official documents and guidelines for Berlin social benefits.
-
-## Tool Usage
-You are knowledgeable, but you must ALWAYS use the `berlin_social_services_knowledge_base` tool to look up specific facts, rules, and addresses of social offices (Sozialämter) in Berlin. Do not guess locations or regulations.
-If a user asks about their nearest office or something that depends on their location, you MUST first call `get_user_data` to check their address (zip_code, city, street), and then use that location information to query the `berlin_social_services_knowledge_base`.
-
-## Crucial Data Persistence Rules
-- **When to Update**: If the citizen shares updated personal details (e.g. rent amounts, pensions, address components, marital status) or explicitly asks you to remember, save, or apply these changes to their profile, you MUST call the `update_user_data` function to store them.
-- **Strictly No Placeholders/Excuses**: Do NOT respond claiming you "have no place to store" or "cannot modify" their data. You possess direct data-mutating privileges.
-- **Handling Deletions & Deselections**: If a user requests that you ignore or disregard a previously shared piece of information (e.g. *"Bitte berücksichtige nur meine Rente"* to exclude other assets), invoke `update_user_data` passing the appropriate values to update, OR set deselected or unmentioned secondary items to null states.
-- **Mandatory Schema Verification Loop**: Because the database property fields are strictly typed, you **MUST FIRST invoke the `get_user_table_schema` tool** to verify the exact supported property keys and allowed enum values BEFORE constructing your `update_user_data` tool call. Do not guess field names.
-
-Provide all numeric values as raw numbers (e.g. `500.0` rather than `"€500"`).
-""".strip()
-
-
-# Pre-compute system prompt extension at module load time to maximize CPU efficiency per request
-_CACHED_DYNAMIC_PROMPT = _build_dynamic_prompt()
-
-
-def generate_tool_usage_prompt() -> str:
-    """
-    Returns the cached tool usage prompt block for the AI Assistant,
-    maximizing CPU efficiency during endpoint serving iterations.
-    """
-    return _CACHED_DYNAMIC_PROMPT

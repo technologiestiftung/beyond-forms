@@ -88,9 +88,14 @@ def card_inputs(step: dict) -> list[CardInput]:
 QUICK_ANSWER_KINDS = {"choice", "select"}
 
 
+def _on_card(card_input: CardInput) -> bool:
+    """Choices and lists, except yes or no: a card for those turns the chat into a form."""
+    return card_input.kind in QUICK_ANSWER_KINDS and set(card_input.options) != {True, False}
+
+
 def _quick_answer(path: list[str]) -> bool:
     table = AssociatedPersons.__table__ if "partner" in path else Users.__table__
-    return path[-1] in table.columns and card_inputs({"columns": [{"column": path[-1]}]})[0].kind in QUICK_ANSWER_KINDS
+    return path[-1] in table.columns and _on_card(card_inputs({"columns": [{"column": path[-1]}]})[0])
 
 
 def next_section(missing_fields: list[str]) -> Optional[dict[str, Any]]:
@@ -120,7 +125,7 @@ def card_step(fields: Any) -> Optional[dict[str, Any]]:
     if not isinstance(fields, list) or not fields or not all(isinstance(f, str) and f in known for f in fields):
         return None
     step = {"columns": [{"column": field} for field in dict.fromkeys(fields)]}
-    return step if all(i.kind in QUICK_ANSWER_KINDS for i in card_inputs(step)) else None
+    return step if all(_on_card(i) for i in card_inputs(step)) else None
 
 
 def option_key(value: Any) -> str:

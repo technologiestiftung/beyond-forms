@@ -108,7 +108,7 @@ def _vertex_completion(prompt: str, model_name: str) -> str:
     benchmarked in this directory's README) is used here - no other litellm provider is
     ever configured in this codebase, so the prefix resolution is a plain prepend rather
     than a multi-provider lookup."""
-    project_id = os.getenv("GCLOUD_PROJECT", "beyond-forms-staging")
+    project_id = os.getenv("GCLOUD_PROJECT")
 
     model_id = model_name if model_name.startswith("vertex_ai/") else "vertex_ai/" + model_name
 
