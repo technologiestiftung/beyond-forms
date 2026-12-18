@@ -7,7 +7,6 @@ requires-python = ">=3.13"
 dependencies = [
     "fastapi[standard]~=0.159.1",
     "google-cloud-aiplatform~=1.165",
-    "litellm[mcp]~=1.106",
     "google-cloud-storage~=3.17",
     "google-cloud-pubsub~=2.43",
     "psycopg2-binary~=2.9",
@@ -33,6 +32,7 @@ dependencies = [
     "alembic~=1.20.1",
     "langfuse~=5.2.0",
     "google-genai~=2.34",
+    "pydantic-ai~=2.78.0",
 ]
 
 [tool.uv.sources]

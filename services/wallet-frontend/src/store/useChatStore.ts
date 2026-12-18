@@ -19,20 +19,21 @@ export type ChatTextMessage = {
 
 /**
  * A card the assistant showed inline; `answer` holds the values once the user submitted it.
- * `closed` marks a card the server no longer takes an answer for, e.g. after the user typed instead.
+ * `closed` marks a card the server no longer takes an answer for, e.g. after the user typed instead
+ * or the server rejected the answer.
  */
 export type ChatCardMessage = {
 	id: string;
 	role: "card";
 	toolCallId: string;
+	interruptId: string;
+	args: Record<string, unknown>;
 	card: ChatCardView;
 	answer?: Record<string, ChatCardValue>;
 	closed?: boolean;
 };
 
 export type ChatMessage = ChatTextMessage | ChatCardMessage;
-
-const SHOW_CARD_TOOL = "show_card";
 
 type ReplyOutcome = { succeeded: boolean; started: boolean; status?: number };
 
@@ -95,9 +96,9 @@ export const useChatStore = create<ChatState>()(
 								),
 							}));
 						},
-						onToolCall: ({ toolCallId, name, args }) => {
-							const card = ChatCardViewSchema.safeParse(args);
-							if (name !== SHOW_CARD_TOOL || !card.success) {
+						onCard: ({ interruptId, toolCallId, card, args }) => {
+							const view = ChatCardViewSchema.safeParse(card);
+							if (!view.success) {
 								return;
 							}
 							set((s) => ({
@@ -107,9 +108,21 @@ export const useChatStore = create<ChatState>()(
 										id: crypto.randomUUID(),
 										role: "card" as const,
 										toolCallId,
-										card: card.data,
+										interruptId,
+										args,
+										card: view.data,
 									},
 								],
+							}));
+						},
+						// the model asks again; the rejected answer stays unsaved
+						onToolError: (toolCallId) => {
+							set((s) => ({
+								messages: s.messages.map((m) =>
+									m.role === "card" && m.toolCallId === toolCallId
+										? { ...m, answer: undefined, closed: true }
+										: m,
+								),
 							}));
 						},
 						onDone: () => {
@@ -201,13 +214,14 @@ export const useChatStore = create<ChatState>()(
 					setAnswer(values);
 					const { succeeded, started, status } = await streamReply(
 						(callbacks) =>
-							chatService.sendToolResult({
-								toolCallId,
-								content: JSON.stringify({ values }),
+							chatService.answerCard({
+								interruptId: card.interruptId,
+								args: card.args,
+								values,
 								...callbacks,
 							}),
 					);
-					// the server saves the answer before it starts the reply
+					// the server checks and saves the answer before it starts the reply
 					if (succeeded || started) {
 						return;
 					}
@@ -245,7 +259,8 @@ export const useChatStore = create<ChatState>()(
 			name: "beyond-forms-chat",
 			storage: createJSONStorage(() => createZustandStorage("session")),
 			partialize: (state) => ({ messages: state.messages }),
-			version: 1,
+			// cards stored before version 2 can't be answered: they lack their interrupt
+			version: 2,
 		},
 	),
 );

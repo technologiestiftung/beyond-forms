@@ -3,6 +3,16 @@ import pytest
 from unittest.mock import MagicMock
 from fastapi import HTTPException
 
+from pydantic_ai.messages import (
+    ModelMessagesTypeAdapter,
+    ModelRequest,
+    ModelResponse,
+    TextPart,
+    ToolCallPart,
+    ToolReturnPart,
+    UserPromptPart,
+)
+
 from src.services.conversation_service import ConversationService
 from src.models import Conversations, ConversationMessages, ConversationStatusType, ChatMessageRoleType
 
@@ -121,171 +131,93 @@ class TestAddMessage:
         mock_db.rollback.assert_called_once()
 
 
-class TestGetConversationContext:
-    """Tests for get_conversation_context function."""
+def _in_progress(conv_service) -> MagicMock:
+    conv = MagicMock(spec=Conversations)
+    conv.fk_user_id = conv_service.user_id
+    conv.status = ConversationStatusType.IN_PROGRESS
+    return conv
 
-    def test_returns_empty_list_for_new_conversation(self, mock_db, conv_service):
-        """Should return empty list when conversation has no messages."""
-        conversation_id = uuid.uuid4()
 
-        # Mock conversation lookup (in_progress)
-        conv = MagicMock(spec=Conversations)
-        conv.id = conversation_id
-        conv.fk_user_id = conv_service.user_id
-        conv.status = ConversationStatusType.IN_PROGRESS
+_TURNS = [
+    ModelRequest(parts=[UserPromptPart(content="q1")]),
+    ModelResponse(parts=[ToolCallPart("get_user_data", {}, tool_call_id="a")]),
+    ModelRequest(parts=[ToolReturnPart("get_user_data", {}, tool_call_id="a")]),
+    ModelResponse(parts=[TextPart(content="a1")]),
+    ModelRequest(parts=[UserPromptPart(content="q2")]),
+    ModelResponse(parts=[TextPart(content="a2")]),
+]
 
-        # Set up mock chain: first query returns conversation, second returns empty list
-        query_mock = MagicMock()
-        query_mock.filter.return_value.first.return_value = conv
-        query_mock.filter.return_value.order_by.return_value.limit.return_value.all.return_value = []
-        mock_db.query.return_value = query_mock
 
-        result = conv_service.get_conversation_context(conversation_id)
+class TestLoadModelMessages:
+    """Tests for load_model_messages."""
 
-        assert result == []
+    def _load(self, mock_db, conv_service, stored: list, limit: int) -> list:
+        query = mock_db.query.return_value.filter.return_value
+        query.first.return_value = _in_progress(conv_service)
+        dumped = ModelMessagesTypeAdapter.dump_python(stored, mode="json")
+        # newest first, as the query returns them
+        rows = [MagicMock(message_metadata=m) for m in reversed(dumped)][:limit]
+        query.order_by.return_value.limit.return_value.all.return_value = rows
+        return conv_service.load_model_messages(uuid.uuid4(), limit=limit)
 
-    def test_returns_messages_in_chronological_order(self, mock_db, conv_service):
-        """Should return messages in chronological order (oldest first for LLM context)."""
-        conversation_id = uuid.uuid4()
+    def test_returns_the_conversation_in_order(self, mock_db, conv_service):
+        assert self._load(mock_db, conv_service, _TURNS, limit=20) == _TURNS
 
-        # Mock conversation lookup (in_progress)
-        conv = MagicMock(spec=Conversations)
-        conv.id = conversation_id
-        conv.fk_user_id = conv_service.user_id
-        conv.status = ConversationStatusType.IN_PROGRESS
+    def test_starts_the_cut_at_a_user_message(self, mock_db, conv_service):
+        """A cut through a turn would leave a tool result without its call."""
+        assert self._load(mock_db, conv_service, _TURNS, limit=5) == _TURNS[4:]
 
-        msg1 = MagicMock()
-        msg1.message_role = ChatMessageRoleType.USER
-        msg1.content = "First message"
-        msg1.message_metadata = {}
+    def test_returns_nothing_when_one_turn_exceeds_the_limit(self, mock_db, conv_service):
+        assert self._load(mock_db, conv_service, _TURNS[:4], limit=3) == []
 
-        msg2 = MagicMock()
-        msg2.message_role = ChatMessageRoleType.ASSISTANT
-        msg2.content = "Second message"
-        msg2.message_metadata = {}
-
-        msg3 = MagicMock()
-        msg3.message_role = ChatMessageRoleType.USER
-        msg3.content = "Third message"
-        msg3.message_metadata = {}
-
-        query_mock = MagicMock()
-        query_mock.filter.return_value.first.return_value = conv
-        query_mock.filter.return_value.order_by.return_value.limit.return_value.all.return_value = [
-            msg3,
-            msg2,
-            msg1,
-        ]
-        mock_db.query.return_value = query_mock
-
-        result = conv_service.get_conversation_context(conversation_id)
-
-        assert len(result) == 3
-        assert result[0] == {"role": "user", "content": "First message"}
-        assert result[1] == {"role": "assistant", "content": "Second message"}
-        assert result[2] == {"role": "user", "content": "Third message"}
-
-    def test_respects_limit_parameter(self, mock_db, conv_service):
-        """Should respect the limit parameter."""
-        conversation_id = uuid.uuid4()
-
-        # Mock conversation lookup (in_progress)
-        conv = MagicMock(spec=Conversations)
-        conv.id = conversation_id
-        conv.fk_user_id = conv_service.user_id
-        conv.status = ConversationStatusType.IN_PROGRESS
-
-        messages = [
-            MagicMock(message_role=ChatMessageRoleType.USER, content=f"Message {i}", message_metadata={})
-            for i in range(10)
-        ]
-
-        query_mock = MagicMock()
-        query_mock.filter.return_value.first.return_value = conv
-        limit_mock = MagicMock()
-        limit_mock.all.return_value = messages
-        query_mock.filter.return_value.order_by.return_value.limit.return_value = limit_mock
-        mock_db.query.return_value = query_mock
-
-        conv_service.get_conversation_context(conversation_id, limit=10)
-
-        # Verify limit was called with 10
-        query_mock.filter.return_value.order_by.return_value.limit.assert_called_once_with(10)
-
-    def test_raises_404_if_conversation_not_found(self, mock_db, conv_service):
-        """Should raise 404 if conversation doesn't exist."""
-        conversation_id = uuid.uuid4()
-
-        mock_db.query.return_value.filter.return_value.first.return_value = None
-
-        with pytest.raises(HTTPException) as exc_info:
-            conv_service.get_conversation_context(conversation_id)
-
-        assert exc_info.value.status_code == 404
-
-    def test_raises_409_if_conversation_closed(self, mock_db, conv_service):
-        """Should raise 409 if conversation is closed."""
-        conversation_id = uuid.uuid4()
-
-        conv = MagicMock(spec=Conversations)
-        conv.id = conversation_id
-        conv.fk_user_id = conv_service.user_id
+    def test_rejects_a_closed_conversation(self, mock_db, conv_service):
+        conv = _in_progress(conv_service)
         conv.status = ConversationStatusType.CLOSED
-
         mock_db.query.return_value.filter.return_value.first.return_value = conv
 
-        with pytest.raises(HTTPException) as exc_info:
-            conv_service.get_conversation_context(conversation_id)
+        with pytest.raises(HTTPException) as exc:
+            conv_service.load_model_messages(uuid.uuid4())
 
-        assert exc_info.value.status_code == 409
+        assert exc.value.status_code == 409
 
-    def test_reconstructs_tool_calls_and_tool_call_ids(self, mock_db, conv_service):
-        """Should reconstruct tool_calls for assistant messages and tool_call_id/name for tool messages."""
-        conversation_id = uuid.uuid4()
+    def test_rejects_someone_elses_conversation(self, mock_db, conv_service):
+        conv = _in_progress(conv_service)
+        conv.fk_user_id = uuid.uuid4()
+        mock_db.query.return_value.filter.return_value.first.return_value = conv
 
-        conv = MagicMock(spec=Conversations)
-        conv.id = conversation_id
-        conv.fk_user_id = conv_service.user_id
-        conv.status = ConversationStatusType.IN_PROGRESS
+        with pytest.raises(HTTPException) as exc:
+            conv_service.load_model_messages(uuid.uuid4())
 
-        assistant_msg = MagicMock()
-        assistant_msg.message_role = ChatMessageRoleType.ASSISTANT
-        assistant_msg.content = None
-        assistant_msg.message_metadata = {
-            "tool_calls": [
-                {"id": "call_123", "type": "function", "function": {"name": "get_user_data", "arguments": "{}"}}
-            ]
-        }
+        assert exc.value.status_code == 403
 
-        tool_msg = MagicMock()
-        tool_msg.message_role = ChatMessageRoleType.TOOL
-        tool_msg.content = "Done"
-        tool_msg.message_metadata = {"tool_call_id": "call_123", "name": "get_user_data"}
 
-        query_mock = MagicMock()
-        query_mock.filter.return_value.first.return_value = conv
-        query_mock.filter.return_value.order_by.return_value.limit.return_value.all.return_value = [
-            tool_msg,
-            assistant_msg,
+class TestSaveModelMessages:
+    """Tests for save_model_messages."""
+
+    def test_stores_one_row_per_message_and_commits(self, mock_db, conv_service):
+        mock_db.query.return_value.filter.return_value.first.return_value = _in_progress(conv_service)
+
+        conv_service.save_model_messages(uuid.uuid4(), _TURNS[:4])
+
+        rows = [c.args[0] for c in mock_db.add.call_args_list]
+        assert [(r.message_role, r.content) for r in rows] == [
+            (ChatMessageRoleType.USER, "q1"),
+            (ChatMessageRoleType.ASSISTANT, None),
+            (ChatMessageRoleType.TOOL, None),
+            (ChatMessageRoleType.ASSISTANT, "a1"),
         ]
-        mock_db.query.return_value = query_mock
+        assert ModelMessagesTypeAdapter.validate_python([r.message_metadata for r in rows]) == _TURNS[:4]
+        mock_db.commit.assert_called_once()
 
-        result = conv_service.get_conversation_context(conversation_id)
+    def test_saves_nothing_into_a_closed_conversation(self, mock_db, conv_service):
+        conv = _in_progress(conv_service)
+        conv.status = ConversationStatusType.CLOSED
+        mock_db.query.return_value.filter.return_value.first.return_value = conv
 
-        assert len(result) == 2
-        assert result[0] == {
-            "role": "assistant",
-            "content": None,
-            "tool_calls": [
-                {"id": "call_123", "type": "function", "function": {"name": "get_user_data", "arguments": "{}"}}
-            ],
-        }
-        assert result[1] == {
-            "role": "tool",
-            "content": "Done",
-            "tool_call_id": "call_123",
-            "name": "get_user_data",
-        }
+        with pytest.raises(HTTPException):
+            conv_service.save_model_messages(uuid.uuid4(), _TURNS[:2])
+
+        mock_db.commit.assert_not_called()
 
 
 class TestCloseConversation:

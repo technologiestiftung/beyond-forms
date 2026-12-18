@@ -17,7 +17,7 @@ This document provides an audit of data collection points, persisted data, stora
 
 The Application is designed to assist users in completing complex social benefit applications (e.g., in Germany). Consequently, the system collects, processes, and persists **Highly Sensitive Personal Information (SPI)**, including financial records, health/disability status, government identifiers, and bank details.
 
-The architecture relies on a central orchestration middleware that persists data in PostgreSQL and stores uploaded documents in Google Cloud Storage (GCS). Document processing is offloaded to a specialized service that utilizes **Google Gemini (via Vertex AI/LiteLLM)** for OCR and data extraction, meaning **full document contents are shared with third-party AI APIs**.
+The architecture relies on a central orchestration middleware that persists data in PostgreSQL and stores uploaded documents in Google Cloud Storage (GCS). Document processing is offloaded to a specialized service that utilizes **Google Gemini (via Vertex AI)** for OCR and data extraction, meaning **full document contents are shared with third-party AI APIs**.
 
 ## 2. Collection & Data Categorization
 

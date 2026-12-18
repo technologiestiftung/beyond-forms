@@ -101,7 +101,7 @@ def test_next_section_offers_only_fixed_answers_per_person():
     )
 
     assert section["name"] == "personal_details"
-    assert section["card"] == {"applicant": ["has_custodian", "nationality"], "partner": ["legal_gender"]}
+    assert section["card"] == {"applicant": ["nationality"], "partner": ["legal_gender"]}
     assert "citizenship.nationality" in section["open"] and "partner.legal_gender" in section["open"]
 
 

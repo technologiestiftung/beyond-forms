@@ -9,6 +9,8 @@ const message = (
 	id: "msg-1",
 	role: "card",
 	toolCallId: "call_1",
+	interruptId: "int-call_1",
+	args: {},
 	card: {
 		card_id: "step_marital_status",
 		question: "Wie ist Ihr Familienstand?",
