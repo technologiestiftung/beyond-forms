@@ -19,7 +19,7 @@ from src.agent.klaro_agent import klaro_agent
 from src.agent.model import build_model
 from src.agent.tools import added_messages, deny_open_cards, failed_turn, open_cards
 from src.db import get_db
-from src.models import Users as DbUser
+from src.models import Users as DbUser, Conversations
 from src.services.conversation_service import ConversationService, get_conversation_service
 from src.services.user_service import UserService, get_user_service
 
@@ -59,6 +59,7 @@ async def handle_chat_stream(
     user_service: UserService = Depends(get_user_service),
 ):
     conversation = conv_service.get_or_create_in_progress_conversation()
+    db.query(Conversations).filter(Conversations.id == conversation.id).with_for_update().one()
     history = conv_service.load_model_messages(conversation.id, limit=CHAT_CONTEXT_WINDOW_SIZE)
     adapter = AGUIAdapter(agent=klaro_agent, run_input=input_data, manage_message_history="server")
 
