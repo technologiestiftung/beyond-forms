@@ -10,6 +10,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, WebSocket
 from google import genai
 from google.genai import types as genai_types
 from pydantic_ai.exceptions import UserError
+from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.ui.ag_ui import AGUIAdapter
 from pydantic_core import to_json
 from sqlalchemy.orm import Session
@@ -20,6 +21,7 @@ from src.agent.model import build_model
 from src.agent.tools import added_messages, deny_open_cards, failed_turn, open_cards
 from src.db import get_db
 from src.models import Users as DbUser, Conversations
+from src.prompts import GREETING
 from src.services.conversation_service import ConversationService, get_conversation_service
 from src.services.user_service import UserService, get_user_service
 
@@ -79,6 +81,10 @@ async def handle_chat_stream(
         if not (last and last.role == "user" and isinstance(last.content, str) and last.content.strip()):
             raise HTTPException(status_code=422, detail="content must not be empty")
         prompt = last.content
+
+    if not history and conv_service.is_first_chat():
+        history = [ModelResponse(parts=[TextPart(content=GREETING)])]
+        conv_service.add_model_messages(conversation.id, history)
 
     user_row = _load_user_row(db, user_service, current_user)
     deps = KlaroDeps(
@@ -152,6 +158,12 @@ async def transcribe_live(websocket: WebSocket, token: str | None = None):
         for task in done:
             task.result()
     await websocket.close()
+
+
+@router.get("/chat/greeting")
+def chat_greeting(conv_service: ConversationService = Depends(get_conversation_service)):
+    """Klaro's first message, which /chat/stream opens the user's first chat with; none after that."""
+    return {"greeting": GREETING if conv_service.is_first_chat() else None}
 
 
 @router.post("/chat/new")

@@ -53,6 +53,10 @@ export class MockChatService implements IChatService {
 		return () => clearInterval(timer);
 	}
 
+	async greeting(): Promise<string> {
+		return "Hallo, ich bin Klaro. Das ist eine Demo-Begrüßung.";
+	}
+
 	async newChat(): Promise<void> {
 		this.replyIndex = 0;
 		await new Promise((resolve) => setTimeout(resolve, 100));

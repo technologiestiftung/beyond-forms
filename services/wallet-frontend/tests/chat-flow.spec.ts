@@ -26,6 +26,8 @@ test.describe("Chat Overall Flow (MVP Verification Suite)", () => {
 		// Step 3: Open Chat and verify German un-bolding
 		await page.getByTestId("nav-chat-button").click();
 		await expect(page.locator('[role="dialog"]')).toBeVisible();
+		const greeting = page.getByRole("heading", { name: /ich bin Klaro/ });
+		await expect(greeting).toBeVisible(); // a new user's first chat
 
 		const chatInput = page.getByTestId("chat-input");
 		await chatInput.fill("Hallo, kannst du mir bitte meine Rente erklären?");
@@ -47,7 +49,8 @@ test.describe("Chat Overall Flow (MVP Verification Suite)", () => {
 		const childrenAfterReset = page.locator(
 			'[data-testid="chat-message-list"] > div > div',
 		);
-		expect(await childrenAfterReset.count()).toBe(1); // Only WelcomeCard remains
+		expect(await childrenAfterReset.count()).toBe(0); // greeted only in the first chat
+		await expect(greeting).not.toBeVisible();
 
 		// Step 5: Verify History
 		await page.getByTestId("chat-history-button").click();
