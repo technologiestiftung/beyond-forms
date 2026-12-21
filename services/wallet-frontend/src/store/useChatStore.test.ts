@@ -6,7 +6,7 @@ import type { ChatStreamCallbacks } from "../services/chat/IChatService";
 vi.mock("../services/chat", () => ({
 	chatService: {
 		sendMessage: vi.fn(),
-		sendToolResult: vi.fn(),
+		answerCard: vi.fn(),
 		newChat: vi.fn().mockResolvedValue(undefined),
 	},
 }));
@@ -17,15 +17,18 @@ const CARD = {
 	inputs: [{ field: "rent_total", kind: "amount", label: "Miete" }],
 };
 
-const showCard = (args: Record<string, unknown> = CARD) =>
+const ARGS = { card: { fields: ["rent_total"] } };
+
+const showCard = (card: unknown = CARD) =>
 	vi
 		.mocked(chatService.sendMessage)
-		.mockImplementation(async ({ onResponse, onToolCall, onDone }) => {
+		.mockImplementation(async ({ onResponse, onCard, onDone }) => {
 			onResponse("Kurz zu Ihrer Wohnung:");
-			onToolCall?.({
+			onCard?.({
+				interruptId: "int-call_card",
 				toolCallId: "call_card",
-				name: "show_card",
-				args,
+				card,
+				args: ARGS,
 			});
 			onDone();
 		});
@@ -59,7 +62,7 @@ describe("useChatStore", () => {
 		expect(useChatStore.getState().error).toBeNull();
 	});
 
-	it("adds a card after the assistant text when show_card is called", async () => {
+	it("adds a card after the assistant text when the run waits on one", async () => {
 		showCard();
 
 		await useChatStore.getState().sendMessage("Wohnkosten");
@@ -69,11 +72,16 @@ describe("useChatStore", () => {
 			"assistant",
 			"card",
 		]);
-		expect(cards()[0]).toMatchObject({ toolCallId: "call_card", card: CARD });
+		expect(cards()[0]).toMatchObject({
+			toolCallId: "call_card",
+			interruptId: "int-call_card",
+			args: ARGS,
+			card: CARD,
+		});
 		expect(cards()[0].answer).toBeUndefined();
 	});
 
-	it("ignores show_card calls that are not a valid card", async () => {
+	it("ignores cards that are not valid", async () => {
 		showCard({ card_id: "housing.costs" });
 
 		await useChatStore.getState().sendMessage("Wohnkosten");
@@ -81,10 +89,10 @@ describe("useChatStore", () => {
 		expect(cards()).toEqual([]);
 	});
 
-	it("sends the card answer as the tool result and keeps it on the card", async () => {
+	it("resumes the run with the card answer and keeps it on the card", async () => {
 		showCard();
 		await useChatStore.getState().sendMessage("Wohnkosten");
-		vi.mocked(chatService.sendToolResult).mockImplementation(
+		vi.mocked(chatService.answerCard).mockImplementation(
 			async ({ onResponse, onDone }: ChatStreamCallbacks) => {
 				onResponse("Danke, gespeichert.");
 				onDone();
@@ -93,10 +101,11 @@ describe("useChatStore", () => {
 
 		await useChatStore.getState().answerCard("call_card", { rent_total: 520 });
 
-		expect(chatService.sendToolResult).toHaveBeenCalledWith(
+		expect(chatService.answerCard).toHaveBeenCalledWith(
 			expect.objectContaining({
-				toolCallId: "call_card",
-				content: '{"values":{"rent_total":520}}',
+				interruptId: "int-call_card",
+				args: ARGS,
+				values: { rent_total: 520 },
 			}),
 		);
 		expect(cards()[0].answer).toEqual({ rent_total: 520 });
@@ -109,20 +118,20 @@ describe("useChatStore", () => {
 	it("answers a card only once", async () => {
 		showCard();
 		await useChatStore.getState().sendMessage("Wohnkosten");
-		vi.mocked(chatService.sendToolResult).mockImplementation(
+		vi.mocked(chatService.answerCard).mockImplementation(
 			async ({ onDone }: ChatStreamCallbacks) => onDone(),
 		);
 
 		await useChatStore.getState().answerCard("call_card", { rent_total: 1 });
 		await useChatStore.getState().answerCard("call_card", { rent_total: 1 });
 
-		expect(chatService.sendToolResult).toHaveBeenCalledOnce();
+		expect(chatService.answerCard).toHaveBeenCalledOnce();
 	});
 
 	it("reopens the card when sending the answer fails", async () => {
 		showCard();
 		await useChatStore.getState().sendMessage("Wohnkosten");
-		vi.mocked(chatService.sendToolResult).mockImplementation(
+		vi.mocked(chatService.answerCard).mockImplementation(
 			async ({ onError }: ChatStreamCallbacks) => onError("Network down"),
 		);
 
@@ -135,9 +144,10 @@ describe("useChatStore", () => {
 	it("keeps the answer when the reply fails after the server saved it", async () => {
 		showCard();
 		await useChatStore.getState().sendMessage("Wohnkosten");
-		vi.mocked(chatService.sendToolResult).mockImplementation(
-			async ({ onRunStarted, onError }: ChatStreamCallbacks) => {
+		vi.mocked(chatService.answerCard).mockImplementation(
+			async ({ onRunStarted, onToolResult, onError }: ChatStreamCallbacks) => {
 				onRunStarted?.();
+				onToolResult?.("call_card", false);
 				onError("Streaming Error");
 			},
 		);
@@ -147,10 +157,25 @@ describe("useChatStore", () => {
 		expect(cards()[0].answer).toEqual({ rent_total: 1 });
 	});
 
+	it("reopens the card when the run fails before the answer is saved", async () => {
+		showCard();
+		await useChatStore.getState().sendMessage("Wohnkosten");
+		vi.mocked(chatService.answerCard).mockImplementation(
+			async ({ onRunStarted, onError }: ChatStreamCallbacks) => {
+				onRunStarted?.();
+				onError("Streaming Error");
+			},
+		);
+
+		await useChatStore.getState().answerCard("call_card", { rent_total: 1 });
+
+		expect(cards()[0]).toMatchObject({ answer: undefined, closed: false });
+	});
+
 	it("closes a card the server no longer takes an answer for", async () => {
 		showCard();
 		await useChatStore.getState().sendMessage("Wohnkosten");
-		vi.mocked(chatService.sendToolResult).mockImplementation(
+		vi.mocked(chatService.answerCard).mockImplementation(
 			async ({ onError }: ChatStreamCallbacks) =>
 				onError("This card has already been answered", 409),
 		);
@@ -173,5 +198,27 @@ describe("useChatStore", () => {
 		await useChatStore.getState().sendMessage("Lieber so: 520 Euro");
 
 		expect(cards()[0].closed).toBe(true);
+	});
+
+	it("closes a card whose answer the server rejected", async () => {
+		showCard();
+		await useChatStore.getState().sendMessage("Wohnkosten");
+		vi.mocked(chatService.answerCard).mockImplementation(
+			async ({
+				onRunStarted,
+				onToolResult,
+				onResponse,
+				onDone,
+			}: ChatStreamCallbacks) => {
+				onRunStarted?.();
+				onToolResult?.("call_card", true);
+				onResponse("Da fehlt noch die Miete.");
+				onDone();
+			},
+		);
+
+		await useChatStore.getState().answerCard("call_card", { rent_total: -1 });
+
+		expect(cards()[0]).toMatchObject({ answer: undefined, closed: true });
 	});
 });

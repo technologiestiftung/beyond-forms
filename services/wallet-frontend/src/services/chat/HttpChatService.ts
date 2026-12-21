@@ -1,9 +1,9 @@
-import { HttpAgent, type Message } from "@ag-ui/client";
+import { HttpAgent, type Message, type ResumeEntry } from "@ag-ui/client";
 import type {
+	AnswerCardOptions,
 	ChatStreamCallbacks,
 	IChatService,
 	SendMessageOptions,
-	SendToolResultOptions,
 } from "./IChatService";
 import { env } from "../../config/env.config";
 import { useAuthStore } from "../../store/useAuthStore";
@@ -33,6 +33,16 @@ function errorMessage(error: unknown): string {
 			.join(", ");
 	}
 	return error.message;
+}
+
+/** Server tools report a failure as an object with an `error`. */
+function failedToolResult(content: string): boolean {
+	try {
+		const result: unknown = JSON.parse(content);
+		return typeof result === "object" && result !== null && "error" in result;
+	} catch {
+		return false;
+	}
 }
 
 // the backend relays 24 kHz 16-bit PCM to Gemini Live; 100 ms per message keeps the socket quiet
@@ -65,24 +75,33 @@ export class HttpChatService implements IChatService {
 		);
 	}
 
-	async sendToolResult(options: SendToolResultOptions): Promise<void> {
-		await this.run(
+	async answerCard(options: AnswerCardOptions): Promise<void> {
+		await this.run(undefined, options, [
 			{
-				id: crypto.randomUUID(),
-				role: "tool",
-				toolCallId: options.toolCallId,
-				content: options.content,
+				interruptId: options.interruptId,
+				status: "resolved",
+				payload: {
+					approved: true,
+					editedArgs: { ...options.args, values: options.values },
+				},
 			},
-			options,
-		);
+		]);
 	}
 
 	private async run(
-		message: Message,
+		message: Message | undefined,
 		callbacks: ChatStreamCallbacks,
+		resume?: ResumeEntry[],
 	): Promise<void> {
-		const { onResponse, onToolCall, onRunStarted, onDone, onError, signal } =
-			callbacks;
+		const {
+			onResponse,
+			onCard,
+			onToolResult,
+			onRunStarted,
+			onDone,
+			onError,
+			signal,
+		} = callbacks;
 		if (signal?.aborted) {
 			return;
 		}
@@ -92,7 +111,9 @@ export class HttpChatService implements IChatService {
 			headers: authHeader(),
 			fetch: (url, init) => fetch(url, { ...init, credentials: "include" }),
 		});
-		agent.addMessage(message);
+		if (message) {
+			agent.addMessage(message);
+		}
 
 		const abortController = new AbortController();
 		signal?.addEventListener("abort", () => abortController.abort(), {
@@ -111,7 +132,7 @@ export class HttpChatService implements IChatService {
 
 		try {
 			await agent.runAgent(
-				{ abortController },
+				{ abortController, resume },
 				{
 					onRunStartedEvent: () => onRunStarted?.(),
 					// one tool round = one assistant message; keep them in one bubble
@@ -124,14 +145,28 @@ export class HttpChatService implements IChatService {
 						text += event.delta;
 						onResponse(text);
 					},
-					onToolCallEndEvent: ({ event, toolCallName, toolCallArgs }) => {
-						onToolCall?.({
-							toolCallId: event.toolCallId,
-							name: toolCallName,
-							args: toolCallArgs,
-						});
-					},
-					onRunFinishedEvent: () => {
+					onToolCallResultEvent: ({ event }) =>
+						onToolResult?.(
+							event.toolCallId,
+							typeof event.content === "string" &&
+								failedToolResult(event.content),
+						),
+					onRunFinishedEvent: ({ event }) => {
+						// a card pauses the run until the user answers it
+						const interrupts =
+							event.outcome?.type === "interrupt"
+								? event.outcome.interrupts
+								: [];
+						for (const { id, toolCallId, metadata } of interrupts) {
+							if (toolCallId && metadata?.card) {
+								onCard?.({
+									interruptId: id,
+									toolCallId,
+									card: metadata.card,
+									args: (metadata.args ?? {}) as Record<string, unknown>,
+								});
+							}
+						}
 						if (!settled) {
 							settled = true;
 							onDone();

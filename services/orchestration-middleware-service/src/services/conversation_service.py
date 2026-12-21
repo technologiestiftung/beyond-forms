@@ -1,6 +1,15 @@
 import datetime
 import uuid
 from typing import Optional
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelMessagesTypeAdapter,
+    ModelRequest,
+    ModelResponse,
+    TextPart,
+    UserPromptPart,
+)
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status, Depends
 from beyondforms.auth import User as AuthUser, require_authenticated_user
@@ -82,44 +91,6 @@ class ConversationService:
             )
         return message
 
-    def get_conversation_context(self, conversation_id: uuid.UUID, limit: int = 20) -> list[dict]:
-        """Retrieve the last N messages from an in-progress conversation in chronological order."""
-        conversation = self.db.query(Conversations).filter(Conversations.id == conversation_id).first()
-
-        if not conversation:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found")
-
-        if conversation.fk_user_id != self.user_id:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
-
-        if conversation.status != ConversationStatusType.IN_PROGRESS:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT, detail="Cannot retrieve context from a closed conversation"
-            )
-
-        messages = (
-            self.db.query(ConversationMessages)
-            .filter(ConversationMessages.fk_conversation_id == conversation_id)
-            .order_by(ConversationMessages.created_at.desc())
-            .limit(limit)
-            .all()
-        )
-
-        messages.reverse()
-
-        context: list[dict] = []
-        for msg in messages:
-            message_dict: dict = {"role": msg.message_role.value, "content": msg.content}
-            meta = msg.message_metadata or {}
-            if msg.message_role == ChatMessageRoleType.ASSISTANT:
-                if meta.get("tool_calls"):
-                    message_dict["tool_calls"] = meta["tool_calls"]
-            elif msg.message_role == ChatMessageRoleType.TOOL:
-                message_dict["tool_call_id"] = meta.get("tool_call_id")
-                message_dict["name"] = meta.get("name")
-            context.append(message_dict)
-        return context
-
     def close_conversation(self, conversation_id: uuid.UUID) -> Conversations:
         conversation = self.db.query(Conversations).filter(Conversations.id == conversation_id).first()
 
@@ -185,6 +156,78 @@ class ConversationService:
             .all()
         )
 
+    def load_model_messages(self, conversation_id: uuid.UUID, limit: int = 20) -> list[ModelMessage]:
+        """At least the last `limit` messages of an in-progress conversation, in whole turns: the current turn is kept
+        however long its card answers ran, so the card still waiting stays answerable."""
+        conversation = self.db.query(Conversations).filter(Conversations.id == conversation_id).first()
+
+        if not conversation:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found")
+
+        if conversation.fk_user_id != self.user_id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
+
+        if conversation.status != ConversationStatusType.IN_PROGRESS:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail="Cannot retrieve context from a closed conversation"
+            )
+
+        rows = (
+            self.db.query(
+                ConversationMessages.message_role, ConversationMessages.content, ConversationMessages.message_metadata
+            )
+            .filter(
+                ConversationMessages.fk_conversation_id == conversation_id,
+                or_(
+                    ConversationMessages.message_metadata.has_key("kind"),
+                    # only the text of rows from before Pydantic AI: their tool calls must not reopen as cards
+                    and_(
+                        ConversationMessages.message_role.in_(
+                            [ChatMessageRoleType.USER, ChatMessageRoleType.ASSISTANT]
+                        ),
+                        ConversationMessages.content != "",
+                    ),
+                ),
+            )
+            .order_by(ConversationMessages.created_at.desc())
+            .yield_per(limit)
+        )
+        kept = []
+        for row in rows:
+            kept.append(row)
+            if len(kept) >= limit and row.message_role == ChatMessageRoleType.USER:
+                break
+        messages = [_model_message(row) for row in reversed(kept)]
+        # a cut that starts mid-turn would orphan tool results from their calls
+        start = next(
+            (
+                i
+                for i, message in enumerate(messages)
+                if isinstance(message, ModelRequest) and any(isinstance(p, UserPromptPart) for p in message.parts)
+            ),
+            len(messages),
+        )
+        return messages[start:]
+
+    def save_model_messages(self, conversation_id: uuid.UUID, messages: list[ModelMessage]) -> None:
+        """Stores a run's messages and commits: it runs while the response streams, after the endpoint returned, so
+        no caller is left to commit."""
+        self.add_model_messages(conversation_id, messages)
+        self.db.commit()
+
+    def add_model_messages(self, conversation_id: uuid.UUID, messages: list[ModelMessage]) -> None:
+        """Adds messages, one row each, to the open transaction."""
+        dumped = ModelMessagesTypeAdapter.dump_python(messages, mode="json")
+        for message, metadata in zip(messages, dumped):
+            if isinstance(message, ModelRequest):
+                prompts = [p.content for p in message.parts if isinstance(p, UserPromptPart)]
+                role = ChatMessageRoleType.USER if prompts else ChatMessageRoleType.TOOL
+                content = "\n".join(p for p in prompts if isinstance(p, str)) or None
+            else:
+                role = ChatMessageRoleType.ASSISTANT
+                content = "".join(p.content for p in message.parts if isinstance(p, TextPart)) or None
+            self.add_message(conversation_id, role, content, metadata)
+
     def get_conversation_by_id(self, conversation_id: uuid.UUID) -> Optional[Conversations]:
         conversation = self.db.query(Conversations).filter(Conversations.id == conversation_id).first()
 
@@ -197,6 +240,14 @@ class ConversationService:
             )
 
         return conversation
+
+
+def _model_message(row) -> ModelMessage:
+    if "kind" in (row.message_metadata or {}):
+        return ModelMessagesTypeAdapter.validate_python([row.message_metadata])[0]
+    if row.message_role == ChatMessageRoleType.USER:
+        return ModelRequest(parts=[UserPromptPart(content=row.content)])
+    return ModelResponse(parts=[TextPart(content=row.content)])
 
 
 def get_conversation_service(

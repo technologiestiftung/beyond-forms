@@ -237,62 +237,117 @@ describe("HttpChatService", () => {
 		expect(onDone).not.toHaveBeenCalled();
 	});
 
-	it("reports a show_card call after the lead-in text", async () => {
+	it("reports a card the run waits on", async () => {
 		vi.mocked(fetch).mockResolvedValue(
 			streamResponse([
 				RUN_STARTED,
 				chunk("m1", "Kurz zu Ihrer Wohnung:"),
 				sse({
-					type: "TOOL_CALL_CHUNK",
-					toolCallId: "call_card",
-					toolCallName: "show_card",
-					parentMessageId: "m1",
-					delta: '{"card_id": "housing.costs"}',
+					type: "RUN_FINISHED",
+					threadId: "t",
+					runId: "r",
+					outcome: {
+						type: "interrupt",
+						interrupts: [
+							{
+								id: "int-call_card",
+								reason: "tool_call",
+								toolCallId: "call_card",
+								metadata: {
+									card: { card_id: "housing.costs" },
+									args: { card: { fields: ["rent_total"] } },
+								},
+							},
+						],
+					},
 				}),
-				RUN_FINISHED,
 			]),
 		);
-		const onToolCall = vi.fn();
+		const onCard = vi.fn();
 		const onDone = vi.fn();
 
 		await service.sendMessage({
 			content: "Wohnkosten",
 			onResponse: () => {},
-			onToolCall,
+			onCard,
 			onDone,
 			onError: () => {},
 		});
 
-		expect(onToolCall).toHaveBeenCalledWith({
+		expect(onCard).toHaveBeenCalledWith({
+			interruptId: "int-call_card",
 			toolCallId: "call_card",
-			name: "show_card",
-			args: { card_id: "housing.costs" },
+			card: { card_id: "housing.costs" },
+			args: { card: { fields: ["rent_total"] } },
 		});
 		expect(onDone).toHaveBeenCalledTimes(1);
 	});
 
-	it("sends a card answer as the tool message", async () => {
+	it("resumes the run with the card answer and no new message", async () => {
 		vi.mocked(fetch).mockResolvedValue(
 			streamResponse([RUN_STARTED, chunk("m1", "Danke."), RUN_FINISHED]),
 		);
 		const responses: string[] = [];
 
-		await service.sendToolResult({
-			toolCallId: "call_card",
-			content: '{"card_id":"housing.costs"}',
+		await service.answerCard({
+			interruptId: "int-call_card",
+			args: { card: { fields: ["rent_total"] } },
+			values: { rent_total: 520 },
 			onResponse: (r) => responses.push(r),
 			onDone: () => {},
 			onError: () => {},
 		});
 
 		const body = JSON.parse(vi.mocked(fetch).mock.calls[0][1]?.body as string);
-		expect(body.messages).toEqual([
-			expect.objectContaining({
-				role: "tool",
-				toolCallId: "call_card",
-				content: '{"card_id":"housing.costs"}',
-			}),
+		expect(body.messages).toEqual([]);
+		expect(body.resume).toEqual([
+			{
+				interruptId: "int-call_card",
+				status: "resolved",
+				payload: {
+					approved: true,
+					editedArgs: {
+						card: { fields: ["rent_total"] },
+						values: { rent_total: 520 },
+					},
+				},
+			},
 		]);
 		expect(responses).toEqual(["Danke."]);
+	});
+
+	it("reports a tool call whose result is an error", async () => {
+		vi.mocked(fetch).mockResolvedValue(
+			streamResponse([
+				RUN_STARTED,
+				sse({
+					type: "TOOL_CALL_RESULT",
+					messageId: "m0",
+					toolCallId: "call_card",
+					content: '{"error":"rent_total is missing"}',
+				}),
+				sse({
+					type: "TOOL_CALL_RESULT",
+					messageId: "m1",
+					toolCallId: "call_other",
+					content: '{"saved":{}}',
+				}),
+				RUN_FINISHED,
+			]),
+		);
+		const onToolResult = vi.fn();
+
+		await service.sendMessage({
+			content: "x",
+			onResponse: () => {},
+			onToolResult,
+			onDone: () => {},
+			onError: () => {},
+		});
+
+		expect(onToolResult.mock.calls).toEqual([
+			["call_card", true],
+			["call_other", false],
+		]);
 	});
 });

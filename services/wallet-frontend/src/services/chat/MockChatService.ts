@@ -1,7 +1,7 @@
 import type {
+	AnswerCardOptions,
 	IChatService,
 	SendMessageOptions,
-	SendToolResultOptions,
 } from "./IChatService";
 
 const MOCK_REPLIES = [
@@ -30,7 +30,7 @@ export class MockChatService implements IChatService {
 		onDone();
 	}
 
-	async sendToolResult(options: SendToolResultOptions): Promise<void> {
+	async answerCard(options: AnswerCardOptions): Promise<void> {
 		options.onResponse("Danke, das habe ich gespeichert.");
 		options.onDone();
 	}

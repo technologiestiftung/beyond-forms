@@ -7,7 +7,8 @@ import json
 import os
 import secrets
 import logging
-import litellm
+from langfuse import get_client
+from pydantic_ai import Agent
 from sqlalchemy.orm import Session
 
 from src.routes import user, files, llm, application, cms, form_export
@@ -18,12 +19,9 @@ from src.models import UserDocuments, Users
 
 from src.services.pubsub_service import initialize_pubsub
 
-if os.getenv("LANGFUSE_PUBLIC_KEY") and os.getenv("LANGFUSE_OTEL_HOST"):
-    # one generation per model call instead of writing onto our active span
-    os.environ.setdefault("USE_OTEL_LITELLM_REQUEST_SPAN", "true")
-    # removes an empty extra raw-request span
-    os.environ.setdefault("OTEL_SEMCONV_STABILITY_OPT_IN", "gen_ai_latest_experimental")
-    litellm.callbacks = ["langfuse_otel"]
+if os.getenv("LANGFUSE_PUBLIC_KEY") and os.getenv("LANGFUSE_BASE_URL"):
+    get_client()
+    Agent.instrument_all()
 
 
 @asynccontextmanager
