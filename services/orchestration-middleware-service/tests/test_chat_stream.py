@@ -173,7 +173,13 @@ def _interrupts(events: list[dict]) -> list[dict]:
 
 
 def _saved(conv_service) -> list[ModelMessage]:
-    return [m for c in conv_service.save_model_messages.call_args_list for m in c.args[1]]
+    """Every message stored, by the run's save at its end or added during the run, in order."""
+    return [
+        m
+        for name, args, _ in conv_service.mock_calls
+        if name in ("save_model_messages", "add_model_messages")
+        for m in args[1]
+    ]
 
 
 def _parts(messages: list[ModelMessage], kind: type) -> list:
@@ -500,6 +506,16 @@ def test_chat_stream_asks_yes_or_no_in_the_chat(model, profile_row, validation_e
     assert _tool_result(model, 1)["error"].startswith("These can't be asked as a quick answer now")
 
 
+def test_chat_stream_rejects_an_empty_person_before_showing_the_card(model, profile_row):
+    model.respond([call("show_card", card=_card(person=""))], ["Gut."])
+
+    response = client.post("/chat/stream", json=_run_input("Hallo"))
+
+    assert _interrupts(_events(response)) == []
+    [error] = _tool_result(model, 1)
+    assert error["loc"] == ["card", "person"]
+
+
 def test_chat_stream_rejects_a_card_about_a_person_nobody_stored(model, profile_row):
     model.respond([call("show_card", card=_card(person="someone"))], ["Gut."])
 
@@ -639,6 +655,20 @@ def test_chat_stream_saves_a_card_about_the_partner_onto_the_partner(model, conv
     assert profile_row.legal_gender is None
 
 
+def test_chat_stream_closes_the_card_with_its_answer_when_the_reply_fails(model, conv_service, profile_row):
+    conv_service.load_model_messages.return_value = _open_card(_card())
+    model.respond([RuntimeError("down")])
+    values = {"marital_status": "Widowed", "displaced_status": "none"}
+
+    response = client.post("/chat/stream", json=_card_answer("call_open", _card(), values))
+
+    assert _events(response)[-1]["type"] == "RUN_ERROR"
+    assert (profile_row.marital_status, profile_row.displaced_status) == ("Widowed", "none")
+    [added] = conv_service.add_model_messages.call_args.args[1]
+    assert [(p.tool_call_id, p.content) for p in added.parts] == [("call_open", {"card_id": CARD_ID, "saved": values})]
+    conv_service.save_model_messages.assert_not_called()
+
+
 def test_chat_stream_tells_the_model_when_the_validation_engine_rejects_a_card_answer(
     model, conv_service, profile_row, profile_values
 ):
@@ -707,3 +737,22 @@ def test_chat_stream_rejects_a_card_answer_that_is_too_long(model, conv_service)
     response = client.post("/chat/stream", json=_card_answer("call_open", _card(), {"marital_status": "x" * 5000}))
 
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"interruptId": "call_open", "status": "resolved", "payload": {"approved": True}},
+        {"interruptId": "int-call_open", "status": "resolved", "payload": {"approved": "yes"}},
+    ],
+    ids=["no interrupt prefix", "invalid payload"],
+)
+def test_chat_stream_rejects_an_invalid_card_answer_as_422(entry, model, conv_service):
+    conv_service.load_model_messages.return_value = _open_card(_card())
+    body = _card_answer("call_open", _card(), {})
+    body["resume"] = [entry]
+
+    response = client.post("/chat/stream", json=body)
+
+    assert response.status_code == 422
+    assert model.requests == []

@@ -335,16 +335,19 @@ describe("HttpChatService", () => {
 				RUN_FINISHED,
 			]),
 		);
-		const onToolError = vi.fn();
+		const onToolResult = vi.fn();
 
 		await service.sendMessage({
 			content: "x",
 			onResponse: () => {},
-			onToolError,
+			onToolResult,
 			onDone: () => {},
 			onError: () => {},
 		});
 
-		expect(onToolError).toHaveBeenCalledExactlyOnceWith("call_card");
+		expect(onToolResult.mock.calls).toEqual([
+			["call_card", true],
+			["call_other", false],
+		]);
 	});
 });

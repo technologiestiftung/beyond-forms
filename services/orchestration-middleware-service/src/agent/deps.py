@@ -1,6 +1,7 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, Optional
 
+from pydantic_ai.messages import ModelMessage
 from sqlalchemy.orm import Session
 
 from src.models import Users as DbUser
@@ -17,3 +18,7 @@ class KlaroDeps:
     card_shown: bool = False
     # saves what the run can't, when it fails
     on_error: Optional[Callable[[], None]] = None
+    # adds messages to the conversation in the open transaction, for a write that commits them with it
+    add_messages: Optional[Callable[[list[ModelMessage]], None]] = None
+    # the calls whose results are stored already, so the run's own save skips them
+    stored_call_ids: set[str] = field(default_factory=set)

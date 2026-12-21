@@ -11,8 +11,8 @@ export interface ChatCardInterrupt {
 export interface ChatStreamCallbacks {
 	onResponse: (response: string) => void;
 	onCard?: (card: ChatCardInterrupt) => void;
-	/** A tool call of the run failed, such as a card answer the server rejected. */
-	onToolError?: (toolCallId: string) => void;
+	/** A tool call of the run returned: for a card, whether its answer was saved or rejected. */
+	onToolResult?: (toolCallId: string, failed: boolean) => void;
 	onRunStarted?: () => void;
 	onDone: () => void;
 	onError: (error: string, status?: number) => void;

@@ -145,6 +145,22 @@ describe("useChatStore", () => {
 		showCard();
 		await useChatStore.getState().sendMessage("Wohnkosten");
 		vi.mocked(chatService.answerCard).mockImplementation(
+			async ({ onRunStarted, onToolResult, onError }: ChatStreamCallbacks) => {
+				onRunStarted?.();
+				onToolResult?.("call_card", false);
+				onError("Streaming Error");
+			},
+		);
+
+		await useChatStore.getState().answerCard("call_card", { rent_total: 1 });
+
+		expect(cards()[0].answer).toEqual({ rent_total: 1 });
+	});
+
+	it("reopens the card when the run fails before the answer is saved", async () => {
+		showCard();
+		await useChatStore.getState().sendMessage("Wohnkosten");
+		vi.mocked(chatService.answerCard).mockImplementation(
 			async ({ onRunStarted, onError }: ChatStreamCallbacks) => {
 				onRunStarted?.();
 				onError("Streaming Error");
@@ -153,7 +169,7 @@ describe("useChatStore", () => {
 
 		await useChatStore.getState().answerCard("call_card", { rent_total: 1 });
 
-		expect(cards()[0].answer).toEqual({ rent_total: 1 });
+		expect(cards()[0]).toMatchObject({ answer: undefined, closed: false });
 	});
 
 	it("closes a card the server no longer takes an answer for", async () => {
@@ -190,12 +206,12 @@ describe("useChatStore", () => {
 		vi.mocked(chatService.answerCard).mockImplementation(
 			async ({
 				onRunStarted,
-				onToolError,
+				onToolResult,
 				onResponse,
 				onDone,
 			}: ChatStreamCallbacks) => {
 				onRunStarted?.();
-				onToolError?.("call_card");
+				onToolResult?.("call_card", true);
 				onResponse("Da fehlt noch die Miete.");
 				onDone();
 			},

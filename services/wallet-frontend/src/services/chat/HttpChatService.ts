@@ -96,7 +96,7 @@ export class HttpChatService implements IChatService {
 		const {
 			onResponse,
 			onCard,
-			onToolError,
+			onToolResult,
 			onRunStarted,
 			onDone,
 			onError,
@@ -145,14 +145,12 @@ export class HttpChatService implements IChatService {
 						text += event.delta;
 						onResponse(text);
 					},
-					onToolCallResultEvent: ({ event }) => {
-						if (
+					onToolCallResultEvent: ({ event }) =>
+						onToolResult?.(
+							event.toolCallId,
 							typeof event.content === "string" &&
-							failedToolResult(event.content)
-						) {
-							onToolError?.(event.toolCallId);
-						}
-					},
+								failedToolResult(event.content),
+						),
 					onRunFinishedEvent: ({ event }) => {
 						// a card pauses the run until the user answers it
 						const interrupts =

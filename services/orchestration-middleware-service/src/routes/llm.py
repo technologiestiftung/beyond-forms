@@ -9,6 +9,7 @@ from beyondforms.auth import User as AuthUser, get_current_user, require_authent
 from fastapi import APIRouter, Body, Depends, HTTPException, WebSocket
 from google import genai
 from google.genai import types as genai_types
+from pydantic_ai.exceptions import UserError
 from pydantic_ai.ui.ag_ui import AGUIAdapter
 from pydantic_core import to_json
 from sqlalchemy.orm import Session
@@ -62,10 +63,13 @@ async def handle_chat_stream(
     adapter = AGUIAdapter(agent=klaro_agent, run_input=input_data, manage_message_history="server")
 
     # a click on a card resumes its show_card call; anything else is a new message from the user
-    card_answers = adapter.deferred_tool_results
+    if input_data.resume and len(to_json(input_data.resume)) > MAX_CARD_ANSWER_LENGTH:
+        raise HTTPException(status_code=422, detail="card answer is too long")
+    try:
+        card_answers = adapter.deferred_tool_results
+    except UserError as exc:
+        raise HTTPException(status_code=422, detail="invalid card answer") from exc
     if card_answers is not None:
-        if len(to_json(input_data.resume)) > MAX_CARD_ANSWER_LENGTH:
-            raise HTTPException(status_code=422, detail="card answer is too long")
         if not set(card_answers.approvals) <= {call.tool_call_id for call in open_cards(history)}:
             raise HTTPException(status_code=409, detail="This card has already been answered")
         prompt = None
@@ -76,25 +80,27 @@ async def handle_chat_stream(
         prompt = last.content
 
     user_row = _load_user_row(db, user_service, current_user)
+    deps = KlaroDeps(
+        db=db,
+        user_row=user_row,
+        # without the user's message the next turn would lack it
+        on_error=(lambda: conv_service.save_model_messages(conversation.id, [failed_turn(history, prompt)]))
+        if prompt
+        else None,
+        add_messages=lambda messages: conv_service.add_model_messages(conversation.id, messages),
+    )
     events = adapter.run_stream(
         model=build_model(),
         message_history=history,
         conversation_id=str(conversation.id),
-        deps=KlaroDeps(
-            db=db,
-            user_row=user_row,
-            # without the user's message the next turn would lack it
-            on_error=(lambda: conv_service.save_model_messages(conversation.id, [failed_turn(history, prompt)]))
-            if prompt
-            else None,
-        ),
+        deps=deps,
         deferred_tool_results=None if card_answers is not None else deny_open_cards(history),
         timeout=RUN_TIMEOUT_SECONDS,
         on_cancel=lambda cancelled: conv_service.save_model_messages(
-            conversation.id, added_messages(history, cancelled.all_messages())
+            conversation.id, added_messages(history, cancelled.all_messages(), deps.stored_call_ids)
         ),
         on_complete=lambda result: conv_service.save_model_messages(
-            conversation.id, added_messages(history, result.all_messages())
+            conversation.id, added_messages(history, result.all_messages(), deps.stored_call_ids)
         ),
     )
     return adapter.streaming_response(events)

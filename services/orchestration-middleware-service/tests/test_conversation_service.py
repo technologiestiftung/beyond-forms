@@ -148,27 +148,63 @@ _TURNS = [
 ]
 
 
+def _rows(messages: list) -> list:
+    """The rows save_model_messages stores for these messages, oldest first."""
+    dumped = ModelMessagesTypeAdapter.dump_python(messages, mode="json")
+    return [
+        MagicMock(
+            message_role=ChatMessageRoleType.ASSISTANT
+            if isinstance(m, ModelResponse)
+            else ChatMessageRoleType.USER
+            if any(isinstance(p, UserPromptPart) for p in m.parts)
+            else ChatMessageRoleType.TOOL,
+            message_metadata=d,
+        )
+        for m, d in zip(messages, dumped)
+    ]
+
+
 class TestLoadModelMessages:
     """Tests for load_model_messages."""
 
-    def _load(self, mock_db, conv_service, stored: list, limit: int) -> list:
+    def _load(self, mock_db, conv_service, rows: list, limit: int) -> list:
         query = mock_db.query.return_value.filter.return_value
         query.first.return_value = _in_progress(conv_service)
-        dumped = ModelMessagesTypeAdapter.dump_python(stored, mode="json")
         # newest first, as the query returns them
-        rows = [MagicMock(message_metadata=m) for m in reversed(dumped)][:limit]
-        query.order_by.return_value.limit.return_value.all.return_value = rows
+        query.order_by.return_value.yield_per.return_value = list(reversed(rows))
         return conv_service.load_model_messages(uuid.uuid4(), limit=limit)
 
     def test_returns_the_conversation_in_order(self, mock_db, conv_service):
-        assert self._load(mock_db, conv_service, _TURNS, limit=20) == _TURNS
+        assert self._load(mock_db, conv_service, _rows(_TURNS), limit=20) == _TURNS
 
-    def test_starts_the_cut_at_a_user_message(self, mock_db, conv_service):
-        """A cut through a turn would leave a tool result without its call."""
-        assert self._load(mock_db, conv_service, _TURNS, limit=5) == _TURNS[4:]
+    def test_drops_older_turns_whole(self, mock_db, conv_service):
+        assert self._load(mock_db, conv_service, _rows(_TURNS), limit=2) == _TURNS[4:]
+        assert self._load(mock_db, conv_service, _rows(_TURNS), limit=5) == _TURNS
 
-    def test_returns_nothing_when_one_turn_exceeds_the_limit(self, mock_db, conv_service):
-        assert self._load(mock_db, conv_service, _TURNS[:4], limit=3) == []
+    def test_keeps_the_card_still_waiting_however_long_its_turn(self, mock_db, conv_service):
+        """Card answers add no user message, so a turn of them can outgrow the limit."""
+        turn = [ModelRequest(parts=[UserPromptPart(content="q")])]
+        for i in range(3):
+            turn.append(ModelResponse(parts=[ToolCallPart("show_card", {}, tool_call_id=f"c{i}")]))
+            turn.append(ModelRequest(parts=[ToolReturnPart("show_card", {}, tool_call_id=f"c{i}")]))
+        turn.append(ModelResponse(parts=[ToolCallPart("show_card", {}, tool_call_id="open")]))
+
+        assert self._load(mock_db, conv_service, _rows(_TURNS + turn), limit=3) == turn
+
+    def test_keeps_the_text_of_rows_from_before_pydantic_ai(self, mock_db, conv_service):
+        legacy = [
+            MagicMock(message_role=ChatMessageRoleType.USER, content="Hallo", message_metadata={}),
+            MagicMock(message_role=ChatMessageRoleType.ASSISTANT, content="Hi!", message_metadata={"tool_calls": [{}]}),
+        ]
+
+        loaded = self._load(mock_db, conv_service, legacy + _rows(_TURNS[4:]), limit=20)
+
+        assert [(type(m), [p.content for p in m.parts]) for m in loaded] == [
+            (ModelRequest, ["Hallo"]),
+            (ModelResponse, ["Hi!"]),
+            (ModelRequest, ["q2"]),
+            (ModelResponse, ["a2"]),
+        ]
 
     def test_rejects_a_closed_conversation(self, mock_db, conv_service):
         conv = _in_progress(conv_service)

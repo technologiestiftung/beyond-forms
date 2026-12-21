@@ -35,7 +35,12 @@ export type ChatCardMessage = {
 
 export type ChatMessage = ChatTextMessage | ChatCardMessage;
 
-type ReplyOutcome = { succeeded: boolean; started: boolean; status?: number };
+type ReplyOutcome = {
+	succeeded: boolean;
+	/** Tool calls whose results came back without an error, such as a saved card answer. */
+	saved: Set<string>;
+	status?: number;
+};
 
 interface ChatState {
 	messages: ChatMessage[];
@@ -57,7 +62,7 @@ export const useChatStore = create<ChatState>()(
 			/**
 			 * Streams one assistant reply into a new message. Cards the assistant shows
 			 * are appended after its text. Resolves to whether the reply arrived, and
-			 * whether the server accepted the request at all.
+			 * which tool calls returned before it ended.
 			 */
 			const streamReply = async (
 				request: (callbacks: ChatStreamCallbacks) => Promise<void>,
@@ -73,7 +78,7 @@ export const useChatStore = create<ChatState>()(
 					error: null,
 				}));
 
-				const outcome: ReplyOutcome = { succeeded: false, started: false };
+				const outcome: ReplyOutcome = { succeeded: false, saved: new Set() };
 				const fail = (message: string, status?: number) => {
 					outcome.status = status;
 					set((s) => ({
@@ -85,10 +90,7 @@ export const useChatStore = create<ChatState>()(
 
 				try {
 					await request({
-						onRunStarted: () => {
-							outcome.started = true;
-							onStarted?.();
-						},
+						onRunStarted: onStarted,
 						onResponse: (response) => {
 							set((s) => ({
 								messages: s.messages.map((m) =>
@@ -115,8 +117,12 @@ export const useChatStore = create<ChatState>()(
 								],
 							}));
 						},
-						// the model asks again; the rejected answer stays unsaved
-						onToolError: (toolCallId) => {
+						onToolResult: (toolCallId, failed) => {
+							if (!failed) {
+								outcome.saved.add(toolCallId);
+								return;
+							}
+							// the model asks again; the rejected answer stays unsaved
 							set((s) => ({
 								messages: s.messages.map((m) =>
 									m.role === "card" && m.toolCallId === toolCallId
@@ -212,17 +218,16 @@ export const useChatStore = create<ChatState>()(
 						}));
 
 					setAnswer(values);
-					const { succeeded, started, status } = await streamReply(
-						(callbacks) =>
-							chatService.answerCard({
-								interruptId: card.interruptId,
-								args: card.args,
-								values,
-								...callbacks,
-							}),
+					const { succeeded, saved, status } = await streamReply((callbacks) =>
+						chatService.answerCard({
+							interruptId: card.interruptId,
+							args: card.args,
+							values,
+							...callbacks,
+						}),
 					);
-					// the server checks and saves the answer before it starts the reply
-					if (succeeded || started) {
+					// the answer is saved once the card's call returns; a run can fail before that
+					if (succeeded || saved.has(card.toolCallId)) {
 						return;
 					}
 					set((s) => ({

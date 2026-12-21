@@ -61,6 +61,7 @@ class CardRequest(BaseModel):
     )
     person: Optional[str] = Field(
         default=None,
+        min_length=1,
         description="Who the answer is about: leave it out for the user, `partner` for their spouse or partner, or "
         "the id of another person in the household from get_user_data. Ids are internal: never show them to the user",
     )
@@ -276,14 +277,23 @@ def failed_turn(history: list[ModelMessage], prompt: str) -> ModelRequest:
     return ModelRequest(parts=[*denied, UserPromptPart(content=prompt)])
 
 
-def added_messages(history: list[ModelMessage], messages: list[ModelMessage]) -> list[ModelMessage]:
-    """What a run added to `history`, with each message cut to its new parts. The run merges adjacent requests, like
-    the card's results that the paused and the resumed run stored, so a slice at `len(history)` misses messages."""
+def added_messages(
+    history: list[ModelMessage], messages: list[ModelMessage], stored_call_ids: frozenset[str] | set[str] = frozenset()
+) -> list[ModelMessage]:
+    """What a run added to `history`, with each message cut to its new parts, leaving out the results of
+    `stored_call_ids`. The run merges adjacent requests, like the card's results that the paused and the resumed run
+    stored, so a slice at `len(history)` misses messages."""
     stored = {id(part) for message in history for part in message.parts}
+
+    def new(part) -> bool:
+        return id(part) not in stored and not (
+            isinstance(part, ToolReturnPart) and part.tool_call_id in stored_call_ids
+        )
+
     return [
         dataclasses.replace(message, parts=parts)
         for message in messages
-        if (parts := [part for part in message.parts if id(part) not in stored])
+        if (parts := [part for part in message.parts if new(part)])
     ]
 
 
@@ -371,6 +381,7 @@ def _save_card_answer(ctx: RunContext[KlaroDeps], card: CardRequest, values: Opt
     )
     if errors:
         return {"error": "The answer was not saved: " + "; ".join(errors)}
+    result = {"card_id": ",".join(card.fields), "saved": values}
 
     def write() -> None:
         if about_someone_else:
@@ -385,10 +396,16 @@ def _save_card_answer(ctx: RunContext[KlaroDeps], card: CardRequest, values: Opt
                 [p.model_dump(exclude_unset=True) for p in payload.associated_persons or []],
             )
             write_profile_payload(ctx.deps.db, user_row, payload)
+        # the card's result commits with the answer, so a reply that fails after it can't leave the card open
+        if ctx.deps.add_messages is not None:
+            ctx.deps.add_messages(
+                [ModelRequest(parts=[ToolReturnPart("show_card", result, tool_call_id=ctx.tool_call_id)])]
+            )
 
     if error := _write(ctx, write):
         return {"error": "The answer was not saved: " + error["error"]}
-    return {"card_id": ",".join(card.fields), "saved": values}
+    ctx.deps.stored_call_ids.add(ctx.tool_call_id)
+    return result
 
 
 def _shown_card(ctx: RunContext[KlaroDeps]) -> Optional[dict]:
