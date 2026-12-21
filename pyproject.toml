@@ -13,4 +13,4 @@ members = [
 ]
 
 [tool.uv]
-exclude-newer = "14 days"
+exclude-newer = "3 days"

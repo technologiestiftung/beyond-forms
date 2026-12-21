@@ -366,8 +366,10 @@ describe("ApplicationAboutMeQuestions", () => {
 		await screen.findByText("Wann und wo bist Du geboren?");
 
 		// Page 2: Birth -> Geburtsort should be Berlin, click Weiter to Page 3
-		expect(screen.getByPlaceholderText("Geburtsort eingeben")).toHaveValue(
-			"Berlin",
+		await waitFor(() =>
+			expect(screen.getByPlaceholderText("Geburtsort eingeben")).toHaveValue(
+				"Berlin",
+			),
 		);
 		fireEvent.click(screen.getByRole("button", { name: "Weiter" }));
 		await screen.findByText("Welches Geschlecht?");
@@ -415,8 +417,10 @@ describe("ApplicationAboutMeQuestions", () => {
 		await screen.findByText("Wann und wo bist Du geboren?");
 
 		// Page 2: Birth -> Geburtsort should be Heidelberg, click Weiter to Page 3
-		expect(screen.getByPlaceholderText("Geburtsort eingeben")).toHaveValue(
-			"Heidelberg",
+		await waitFor(() =>
+			expect(screen.getByPlaceholderText("Geburtsort eingeben")).toHaveValue(
+				"Heidelberg",
+			),
 		);
 		fireEvent.click(screen.getByRole("button", { name: "Weiter" }));
 		await screen.findByText("Welches Geschlecht?");
