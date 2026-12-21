@@ -120,6 +120,7 @@ export const useChatStore = create<ChatState>()(
 						onToolResult: (toolCallId, failed) => {
 							if (!failed) {
 								outcome.saved.add(toolCallId);
+								void queryClient.invalidateQueries({ queryKey: ["profile"] });
 								return;
 							}
 							// the model asks again; the rejected answer stays unsaved
