@@ -8,8 +8,8 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-04T11:46:43.606721Z"
-exclude-newer-span = "P14D"
+exclude-newer = "2026-12-18T10:41:07.138849Z"
+exclude-newer-span = "P3D"
 
 [manifest]
 members = [
