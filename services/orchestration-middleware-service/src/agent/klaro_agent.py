@@ -1,3 +1,4 @@
+import asyncio
 import logging
 
 from langfuse import propagate_attributes
@@ -21,6 +22,8 @@ class RunHooks(AbstractCapability[KlaroDeps]):
             return await handler()
 
     async def on_run_error(self, ctx, *, error):
+        if isinstance(error, asyncio.CancelledError):
+            raise error
         logger.error("Chat run failed: %s", error)
         if ctx.deps.on_error is not None:
             ctx.deps.on_error()
