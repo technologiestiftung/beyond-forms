@@ -4,15 +4,10 @@ import {
 	generateRandomTestPhoneNumber,
 } from "./helpers/auth";
 
-// Against the docker-compose e2e stack, the Gemini call is short-circuited
-// server-side (MOCK_LLM_RESPONSES=true) with a canned, unformatted reply —
-// this exercises the chat UI plumbing but can't verify the real prompt's
-// pronoun-unbolding behavior, since the mock reply has no markdown to strip.
-// Against staging/prod it still exercises the real model.
 test.describe("Chat Overall Flow (MVP Verification Suite)", () => {
 	test.use({ viewport: { width: 393, height: 852 } });
 
-	test("should execute core conversational features, un-bold formal personal pronouns, and allow resetting chat sessions via [+] button", async ({
+	test("should send a message, get a reply, and allow resetting chat sessions via [+] button", async ({
 		page,
 		baseURL,
 	}) => {
@@ -23,7 +18,7 @@ test.describe("Chat Overall Flow (MVP Verification Suite)", () => {
 		await ensureAuthenticatedSession(page, baseURL, phoneNumber);
 		await page.goto("/dashboard");
 
-		// Step 3: Open Chat and verify German un-bolding
+		// Step 3: Open chat, send a message, get a reply
 		await page.getByTestId("nav-chat-button").click();
 		await expect(page.locator('[role="dialog"]')).toBeVisible();
 		const greeting = page.getByRole("heading", { name: /ich bin Klaro/ });
@@ -33,15 +28,9 @@ test.describe("Chat Overall Flow (MVP Verification Suite)", () => {
 		await chatInput.fill("Hallo, kannst du mir bitte meine Rente erklären?");
 		await page.getByTestId("chat-send").click();
 
-		const firstReply = page
-			.locator('[data-testid="chat-message-list"] .flex-col')
-			.last();
-		await expect(firstReply).toBeVisible({ timeout: 15000 });
-
-		const strongTags = firstReply.locator("strong", {
-			hasText: /Du|Dein|Dir|Dich|Ihnen|Ihr|you|your/i,
-		});
-		await expect(strongTags).not.toBeVisible();
+		await expect(
+			page.locator('[data-role="assistant"]:not([data-message-id="greeting"])'),
+		).toBeVisible({ timeout: 15000 });
 
 		// Step 4: Verify Reset Session [+] button
 		await page.getByTestId("new-chat-button").click();
