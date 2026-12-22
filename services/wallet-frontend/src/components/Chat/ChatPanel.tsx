@@ -42,6 +42,8 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
 	const contentRef = useRef<HTMLDivElement>(null);
 	// follows new content until the user scrolls up
 	const pinnedRef = useRef(true);
+	// last seen scrollTop, synced after our own scrolls so only the user's count as "up"
+	const lastTopRef = useRef(0);
 
 	// Desktop keeps the conversation in view and opens history beside it.
 	const showsSideHistory = isDesktop && showChatHistory;
@@ -50,7 +52,10 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
 	const scrollToBottom = useCallback(() => {
 		pinnedRef.current = true;
 		const el = messagesRef.current;
-		el?.scrollTo({ top: el.scrollHeight });
+		if (el) {
+			el.scrollTo({ top: el.scrollHeight });
+			lastTopRef.current = el.scrollTop;
+		}
 	}, []);
 
 	const submitUserMessage = useCallback(
@@ -75,22 +80,23 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
 			return undefined;
 		}
 		pinnedRef.current = true;
-		let lastTop = el.scrollTop;
+		lastTopRef.current = el.scrollTop;
 
 		const onScroll = () => {
 			// a few px of slack for fractional scroll positions when zoomed
 			if (el.scrollHeight - el.scrollTop - el.clientHeight < 4) {
 				pinnedRef.current = true;
-			} else if (el.scrollTop < lastTop) {
+			} else if (el.scrollTop < lastTopRef.current) {
 				// only the user scrolls up: following new content only scrolls down
 				pinnedRef.current = false;
 			}
-			lastTop = el.scrollTop;
+			lastTopRef.current = el.scrollTop;
 		};
 
 		const observer = new ResizeObserver(() => {
 			if (pinnedRef.current) {
 				el.scrollTop = el.scrollHeight;
+				lastTopRef.current = el.scrollTop;
 			}
 		});
 		observer.observe(content);
