@@ -80,7 +80,9 @@ export const DateOfBirthCard: React.FC<DateOfBirthCardProps> = ({
 		const next = { ...parts, [part]: digits };
 		setParts(next);
 
-		if (digits.length === maxLength && part !== "year") {
+		const justCompleted =
+			parts[part].length < maxLength && digits.length === maxLength;
+		if (justCompleted && part !== "year") {
 			inputRefs.current[part === "day" ? "month" : "year"]?.focus();
 		}
 
