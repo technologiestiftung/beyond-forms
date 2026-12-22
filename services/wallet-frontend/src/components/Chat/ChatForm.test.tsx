@@ -2,11 +2,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { ChatForm } from "./ChatForm";
-import { chatService } from "../../services/chat";
+import { chatService, type VoiceCallCallbacks } from "../../services/chat";
+import { useChatStore } from "../../store/useChatStore";
 
 vi.mock("../../services/chat", () => ({
 	chatService: {
 		startTranscription: vi.fn(),
+		startVoiceCall: vi.fn(),
 	},
 }));
 
@@ -60,6 +62,7 @@ function renderChatForm(submitUserMessage = vi.fn()) {
 		input: screen.getByTestId("chat-input") as HTMLTextAreaElement,
 		mic: screen.getByTestId("chat-mic"),
 		send: screen.getByTestId("chat-send"),
+		call: screen.getByTestId("chat-call"),
 	};
 }
 
@@ -188,7 +191,9 @@ describe("ChatForm", () => {
 		fireEvent.click(mic);
 		expect(input).not.toHaveAttribute("readonly");
 
-		fireEvent.change(input, { target: { value: "Kann ich Wohngeld bekommen?" } });
+		fireEvent.change(input, {
+			target: { value: "Kann ich Wohngeld bekommen?" },
+		});
 		expect(input).toHaveValue("Kann ich Wohngeld bekommen?");
 
 		// Late transcript from the closing socket must not overwrite the user's edit
@@ -197,5 +202,76 @@ describe("ChatForm", () => {
 		});
 
 		expect(input).toHaveValue("Kann ich Wohngeld bekommen?");
+	});
+
+	it("locks the input during a call, shows its transcripts and hangs up", async () => {
+		useChatStore.setState({ messages: [] });
+		let callbacks!: VoiceCallCallbacks;
+		let saved!: () => void;
+		const hangUp = vi.fn(
+			() =>
+				new Promise<void>((resolve) => {
+					saved = resolve;
+				}),
+		);
+		vi.mocked(chatService.startVoiceCall).mockImplementationOnce(async (c) => {
+			callbacks = c;
+			return hangUp;
+		});
+		const { input, mic, call } = renderChatForm();
+
+		await act(async () => {
+			fireEvent.click(call);
+		});
+
+		expect(call).toHaveAttribute("aria-pressed", "true");
+		expect(input).toBeDisabled();
+		expect(mic).toBeDisabled();
+
+		act(() => {
+			callbacks.onTranscript(0, "user", "Kann ich");
+			callbacks.onTranscript(0, "user", "Kann ich Grundsicherung bekommen?");
+			callbacks.onTranscript(1, "assistant", "Ja, vielleicht.");
+		});
+		expect(
+			useChatStore
+				.getState()
+				.messages.map((m) => [m.role, "content" in m && m.content]),
+		).toEqual([
+			["user", "Kann ich Grundsicherung bekommen?"],
+			["assistant", "Ja, vielleicht."],
+		]);
+
+		fireEvent.click(call);
+
+		expect(hangUp).toHaveBeenCalledOnce();
+		expect(call).toHaveAttribute("aria-pressed", "false");
+		expect(call).toBeDisabled();
+		expect(input).toBeDisabled();
+
+		await act(async () => {
+			saved();
+		});
+		expect(call).not.toBeDisabled();
+		expect(input).not.toBeDisabled();
+	});
+
+	it("shows an error when the call drops", async () => {
+		let callbacks!: VoiceCallCallbacks;
+		vi.mocked(chatService.startVoiceCall).mockImplementationOnce(async (c) => {
+			callbacks = c;
+			return async () => {};
+		});
+		const { call } = renderChatForm();
+
+		await act(async () => {
+			fireEvent.click(call);
+		});
+		act(() => {
+			callbacks.onEnd(true);
+		});
+
+		expect(call).toHaveAttribute("aria-pressed", "false");
+		expect(screen.getByRole("alert")).toHaveTextContent("call_error");
 	});
 });

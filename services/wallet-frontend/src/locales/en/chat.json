@@ -15,6 +15,9 @@
 	"record": "Start voice input",
 	"stop_recording": "Stop recording",
 	"transcribe_error": "Could not transcribe your recording. Please try again.",
+	"start_call": "Start voice call",
+	"end_call": "End voice call",
+	"call_error": "The voice call could not be started or was interrupted. Please try again.",
 	"start": "Start now",
 	"disclaimer": "Klaro can make mistakes. Please check all details yourself before you submit an application.",
 	"error": {

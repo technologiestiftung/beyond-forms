@@ -6,6 +6,7 @@ from pydantic_ai.messages import (
     ModelMessagesTypeAdapter,
     ModelRequest,
     ModelResponse,
+    SpeechPart,
     TextPart,
     UserPromptPart,
 )
@@ -204,7 +205,8 @@ class ConversationService:
             (
                 i
                 for i, message in enumerate(messages)
-                if (isinstance(message, ModelRequest) and any(isinstance(p, UserPromptPart) for p in message.parts))
+                if isinstance(message, ModelRequest)
+                and any(isinstance(p, (UserPromptPart, SpeechPart)) for p in message.parts)
                 or (isinstance(message, ModelResponse) and not message.tool_calls)
             ),
             len(messages),
@@ -222,12 +224,14 @@ class ConversationService:
         dumped = ModelMessagesTypeAdapter.dump_python(messages, mode="json")
         for message, metadata in zip(messages, dumped):
             if isinstance(message, ModelRequest):
-                prompts = [p.content for p in message.parts if isinstance(p, UserPromptPart)]
+                prompts = [_text(p) for p in message.parts if isinstance(p, (UserPromptPart, SpeechPart))]
                 role = ChatMessageRoleType.USER if prompts else ChatMessageRoleType.TOOL
                 content = "\n".join(p for p in prompts if isinstance(p, str)) or None
             else:
                 role = ChatMessageRoleType.ASSISTANT
-                content = "".join(p.content for p in message.parts if isinstance(p, TextPart)) or None
+                content = (
+                    "".join(_text(p) or "" for p in message.parts if isinstance(p, (TextPart, SpeechPart))) or None
+                )
             self.add_message(conversation_id, role, content, metadata)
 
     def is_first_chat(self) -> bool:
@@ -253,6 +257,11 @@ class ConversationService:
             )
 
         return conversation
+
+
+def _text(part: UserPromptPart | TextPart | SpeechPart):
+    """The text of a written or spoken part; a spoken one is its transcript."""
+    return part.transcript if isinstance(part, SpeechPart) else part.content
 
 
 def _model_message(row) -> ModelMessage:

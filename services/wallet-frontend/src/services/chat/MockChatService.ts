@@ -2,6 +2,7 @@ import type {
 	AnswerCardOptions,
 	IChatService,
 	SendMessageOptions,
+	VoiceCallCallbacks,
 } from "./IChatService";
 
 const MOCK_REPLIES = [
@@ -55,6 +56,29 @@ export class MockChatService implements IChatService {
 			}
 		}, 300);
 		return () => clearInterval(timer);
+	}
+
+	async startVoiceCall({
+		onTranscript,
+		onReady,
+		onEnd,
+	}: VoiceCallCallbacks): Promise<() => Promise<void>> {
+		onReady();
+		const turns: ["user" | "assistant", string][] = [
+			["user", "Kann ich Grundsicherung bekommen?"],
+			["assistant", "Das schauen wir uns gemeinsam an. Wie alt bist Du?"],
+		];
+		let index = 0;
+		const timer = setInterval(() => {
+			if (index < turns.length) {
+				onTranscript(index, ...turns[index]);
+				index += 1;
+			} else {
+				clearInterval(timer);
+				onEnd(false);
+			}
+		}, 600);
+		return async () => clearInterval(timer);
 	}
 
 	async greeting(): Promise<string | null> {

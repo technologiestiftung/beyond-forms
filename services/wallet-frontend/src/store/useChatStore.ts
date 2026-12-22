@@ -53,6 +53,10 @@ interface ChatState {
 		toolCallId: string,
 		values: Record<string, ChatCardValue>,
 	) => Promise<void>;
+	/** Starts a voice call whose transcripts join the chat; resolves to the function that hangs up. */
+	startVoiceCall: (
+		onEnd: (failed: boolean) => void,
+	) => Promise<() => Promise<void>>;
 	newChat: () => Promise<void>;
 	clearError: () => void;
 	reset: () => void;
@@ -155,6 +159,20 @@ export const useChatStore = create<ChatState>()(
 				return outcome;
 			};
 
+			// bumped by newChat so an old call can't write into the new chat
+			let conversation = 0;
+			let endCall: (() => Promise<void>) | null = null;
+
+			// the server answers any open card with the next message or call instead
+			const closeOpenCards = () =>
+				set((s) => ({
+					messages: s.messages.map((m) =>
+						m.role === "card" && m.answer === undefined
+							? { ...m, closed: true }
+							: m,
+					),
+				}));
+
 			return {
 				messages: [],
 				isLoading: false,
@@ -178,15 +196,6 @@ export const useChatStore = create<ChatState>()(
 							},
 						],
 					}));
-					// the server answers any open card with this message instead
-					const closeOpenCards = () =>
-						set((s) => ({
-							messages: s.messages.map((m) =>
-								m.role === "card" && m.answer === undefined
-									? { ...m, closed: true }
-									: m,
-							),
-						}));
 					await streamReply(
 						(callbacks) =>
 							chatService.sendMessage({ content: trimmed, ...callbacks }),
@@ -244,11 +253,72 @@ export const useChatStore = create<ChatState>()(
 					}));
 				},
 
+				startVoiceCall: async (onEnd) => {
+					const call = crypto.randomUUID();
+					const started = conversation;
+					const current = () => started === conversation;
+					let end: (() => Promise<void>) | null = null;
+					let ending: Promise<void> | null = null;
+					// a newer call's hang-up stays pending
+					const settle = () => {
+						if (endCall === end) {
+							endCall = null;
+						}
+					};
+					const stop = await chatService.startVoiceCall({
+						onTranscript: (index, speaker, text) => {
+							if (!current()) {
+								return;
+							}
+							const id = `${call}-${index}`;
+							set((s) => ({
+								messages: s.messages.some((m) => m.id === id)
+									? s.messages.map((m) =>
+											m.id === id ? { ...m, content: text } : m,
+										)
+									: [...s.messages, { id, role: speaker, content: text }],
+							}));
+						},
+						onReady: () => {
+							if (current()) {
+								closeOpenCards();
+							}
+						},
+						onEnd: (failed) => {
+							settle();
+							void queryClient.invalidateQueries({ queryKey: ["profile"] });
+							onEnd(failed);
+						},
+					});
+					// pending until the call is saved, so newChat waits for it however the call was hung up
+					const hangUp = () =>
+						(ending ??= stop().finally(() => {
+							settle();
+							void queryClient.invalidateQueries({ queryKey: ["profile"] });
+						}));
+					if (!current()) {
+						void hangUp();
+						onEnd(false);
+						return async () => {};
+					}
+					end = () => {
+						if (!ending) {
+							onEnd(false);
+						}
+						return hangUp();
+					};
+					endCall = end;
+					return hangUp;
+				},
+
 				clearError: () => set({ error: null }),
 
 				newChat: async () => {
+					conversation++;
 					set({ messages: [], isLoading: true, error: null });
 					try {
+						// the server rejects the call's transcript once the conversation is closed
+						await endCall?.();
 						await chatService.newChat();
 						// the greeting only opens the user's first chat
 						await queryClient.cancelQueries({
@@ -267,7 +337,12 @@ export const useChatStore = create<ChatState>()(
 					}
 				},
 
-				reset: () => set({ messages: [], isLoading: false, error: null }),
+				reset: () => {
+					// on logout: a call still open would write its late transcripts back to session storage
+					conversation++;
+					void endCall?.();
+					set({ messages: [], isLoading: false, error: null });
+				},
 			};
 		},
 		{

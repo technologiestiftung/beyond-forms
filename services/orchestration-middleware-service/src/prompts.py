@@ -67,6 +67,14 @@ If a question is borderline, ambiguous, or you cannot help reliably, refer the u
 """.strip()
 
 
+VOICE_PROMPT = """
+# Voice Call
+
+You are talking with the user in a voice call. Speak in short, natural sentences, without lists, markdown or links.
+There are no quick answer cards in a call: when an open quick answer is next, ask the question and say the options
+to choose from, then save what the user says with update_user_data, or save_person for another person.
+""".strip()
+
 GREETING = (
     "## Hallo, ich bin **Klaro**\n\n"
     "Ich bin ein KI-Assistent und helfe Ihnen, Ihren Antrag auf finanzielle Unterstützung vorzubereiten. "

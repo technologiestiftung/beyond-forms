@@ -29,6 +29,19 @@ export interface AnswerCardOptions extends ChatStreamCallbacks {
 	values: Record<string, unknown>;
 }
 
+export interface VoiceCallCallbacks {
+	/** The transcript so far of one spoken turn; `index` tells the turns apart. */
+	onTranscript: (
+		index: number,
+		speaker: "user" | "assistant",
+		text: string,
+	) => void;
+	/** The server reached the model; from here on the call answers the open cards. */
+	onReady: () => void;
+	/** The call ended without the user hanging up. */
+	onEnd: (failed: boolean) => void;
+}
+
 export interface IChatService {
 	sendMessage(options: SendMessageOptions): Promise<void>;
 	/** Resumes the run that waits on a card with the values the user clicked. */
@@ -40,4 +53,6 @@ export interface IChatService {
 		onText: (utterance: string, final: boolean) => void,
 		onEnd: (failed: boolean) => void,
 	): Promise<() => void>;
+	/** Opens a voice call with the assistant; resolves to the function that hangs up, which resolves once the call is saved. */
+	startVoiceCall(callbacks: VoiceCallCallbacks): Promise<() => Promise<void>>;
 }

@@ -7,6 +7,7 @@ from pydantic_ai.messages import (
     ModelMessagesTypeAdapter,
     ModelRequest,
     ModelResponse,
+    SpeechPart,
     TextPart,
     ToolCallPart,
     ToolReturnPart,
@@ -148,6 +149,11 @@ _TURNS = [
     ModelResponse(parts=[TextPart(content="a2")]),
 ]
 
+_CALL = [
+    ModelRequest(parts=[SpeechPart(speaker="user", transcript="q3")]),
+    ModelResponse(parts=[SpeechPart(speaker="assistant", transcript="a3")]),
+]
+
 
 def _rows(messages: list) -> list:
     """The rows save_model_messages stores for these messages, oldest first."""
@@ -157,7 +163,7 @@ def _rows(messages: list) -> list:
             message_role=ChatMessageRoleType.ASSISTANT
             if isinstance(m, ModelResponse)
             else ChatMessageRoleType.USER
-            if any(isinstance(p, UserPromptPart) for p in m.parts)
+            if any(isinstance(p, (UserPromptPart, SpeechPart)) for p in m.parts)
             else ChatMessageRoleType.TOOL,
             message_metadata=d,
         )
@@ -207,6 +213,9 @@ class TestLoadModelMessages:
             (ModelResponse, ["a2"]),
         ]
 
+    def test_a_spoken_question_starts_a_turn(self, mock_db, conv_service):
+        assert self._load(mock_db, conv_service, _rows(_TURNS + _CALL), limit=2) == _CALL
+
     def test_rejects_a_closed_conversation(self, mock_db, conv_service):
         conv = _in_progress(conv_service)
         conv.status = ConversationStatusType.CLOSED
@@ -245,6 +254,17 @@ class TestSaveModelMessages:
         ]
         assert ModelMessagesTypeAdapter.validate_python([r.message_metadata for r in rows]) == _TURNS[:4]
         mock_db.commit.assert_called_once()
+
+    def test_stores_the_transcripts_of_a_call(self, mock_db, conv_service):
+        mock_db.query.return_value.filter.return_value.first.return_value = _in_progress(conv_service)
+
+        conv_service.save_model_messages(uuid.uuid4(), _CALL)
+
+        rows = [c.args[0] for c in mock_db.add.call_args_list]
+        assert [(r.message_role, r.content) for r in rows] == [
+            (ChatMessageRoleType.USER, "q3"),
+            (ChatMessageRoleType.ASSISTANT, "a3"),
+        ]
 
     def test_saves_nothing_into_a_closed_conversation(self, mock_db, conv_service):
         conv = _in_progress(conv_service)
