@@ -25,6 +25,7 @@ from beyondforms.auth import User as AuthUser, get_current_user, require_authent
 from src.db import get_db
 from src.agent.tools import ANSWERED_IN_CHAT
 from src.main import app
+from src.prompts import GREETING
 from src.models import Users as DbUser, UserApplications
 from src.services.conversation_service import ConversationService, get_conversation_service
 from src.services.user_service import ProfileValuesRejected, write_profile_payload
@@ -266,7 +267,26 @@ def test_chat_stream_streams_the_reply_and_saves_the_turn(model, conv_service):
     assert _streamed_text(events) == "Hello! How can I help you?"
     saved = _saved(conv_service)
     assert [p.content for p in _parts(saved, UserPromptPart)] == ["Hello"]
-    assert [p.content for p in _parts(saved, TextPart)] == ["Hello! How can I help you?"]
+    assert [p.content for p in _parts(saved, TextPart)] == [GREETING, "Hello! How can I help you?"]
+
+
+def test_chat_stream_opens_a_new_chat_with_the_greeting(model, conv_service):
+    model.respond(["Gern."])
+
+    client.post("/chat/stream", json=_run_input("Ja"))
+
+    greeting = model.requests[0][0]
+    assert isinstance(greeting, ModelResponse) and greeting.parts == [TextPart(content=GREETING)]
+    assert [p.content for p in _parts(_saved(conv_service), TextPart)] == [GREETING, "Gern."]
+
+
+def test_chat_stream_greets_only_in_the_first_chat(model, conv_service):
+    conv_service.is_first_chat.return_value = False
+    model.respond(["Hallo!"])
+
+    client.post("/chat/stream", json=_run_input("Hallo"))
+
+    assert GREETING not in [p.content for p in _parts(model.requests[0], TextPart)]
 
 
 def test_chat_stream_continues_the_stored_conversation(model, conv_service):

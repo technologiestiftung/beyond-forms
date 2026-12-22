@@ -201,6 +201,9 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 					{t("transcribe_error")}
 				</p>
 			)}
+			<p className="mt-2 text-center text-xs text-brand-black/70">
+				{t("disclaimer")}
+			</p>
 		</div>
 	);
 };

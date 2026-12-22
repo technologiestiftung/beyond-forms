@@ -238,6 +238,20 @@ export class HttpChatService implements IChatService {
 		};
 	}
 
+	async greeting(): Promise<string | null> {
+		const response = await fetch(`${env.VITE_API_URL}/chat/greeting`, {
+			headers: { Accept: "application/json", ...authHeader() },
+			credentials: "include",
+		});
+		if (!response.ok) {
+			throw new Error("Failed to load the greeting");
+		}
+		const { greeting } = (await response.json()) as {
+			greeting: string | null;
+		};
+		return greeting;
+	}
+
 	async newChat(): Promise<void> {
 		const response = await fetch(`${env.VITE_API_URL}/chat/new`, {
 			method: "POST",

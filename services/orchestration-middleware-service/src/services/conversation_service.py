@@ -16,6 +16,7 @@ from beyondforms.auth import User as AuthUser, require_authenticated_user
 
 from src.db import get_db
 from src.models import Conversations, ConversationMessages, ConversationStatusType, ChatMessageRoleType
+from src.prompts import GREETING
 from src.services.user_service import UserService, get_user_service
 
 
@@ -198,12 +199,13 @@ class ConversationService:
             if len(kept) >= limit and row.message_role == ChatMessageRoleType.USER:
                 break
         messages = [_model_message(row) for row in reversed(kept)]
-        # a cut that starts mid-turn would orphan tool results from their calls
+        # a cut that starts mid-turn would orphan tool results from their calls; the greeting opening a chat has none
         start = next(
             (
                 i
                 for i, message in enumerate(messages)
-                if isinstance(message, ModelRequest) and any(isinstance(p, UserPromptPart) for p in message.parts)
+                if (isinstance(message, ModelRequest) and any(isinstance(p, UserPromptPart) for p in message.parts))
+                or (isinstance(message, ModelResponse) and not message.tool_calls)
             ),
             len(messages),
         )
@@ -227,6 +229,17 @@ class ConversationService:
                 role = ChatMessageRoleType.ASSISTANT
                 content = "".join(p.content for p in message.parts if isinstance(p, TextPart)) or None
             self.add_message(conversation_id, role, content, metadata)
+
+    def is_first_chat(self) -> bool:
+        """Whether the user is in their first chat: nothing said yet, or still in the chat the greeting opened."""
+        first = (
+            self.db.query(ConversationMessages.content, Conversations.status)
+            .join(Conversations, ConversationMessages.fk_conversation_id == Conversations.id)
+            .filter(Conversations.fk_user_id == self.user_id)
+            .order_by(ConversationMessages.created_at.asc())
+            .first()
+        )
+        return first is None or (first.content == GREETING and first.status == ConversationStatusType.IN_PROGRESS)
 
     def get_conversation_by_id(self, conversation_id: uuid.UUID) -> Optional[Conversations]:
         conversation = self.db.query(Conversations).filter(Conversations.id == conversation_id).first()
