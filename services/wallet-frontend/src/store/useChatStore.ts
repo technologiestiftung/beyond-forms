@@ -251,6 +251,9 @@ export const useChatStore = create<ChatState>()(
 					try {
 						await chatService.newChat();
 						// the greeting only opens the user's first chat
+						await queryClient.cancelQueries({
+							queryKey: CHAT_GREETING_QUERY_KEY,
+						});
 						void queryClient.invalidateQueries({
 							queryKey: CHAT_GREETING_QUERY_KEY,
 						});
