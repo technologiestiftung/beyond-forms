@@ -79,6 +79,7 @@ export class MockChatService implements IChatService {
 			}
 		}, 600);
 		return async () => clearInterval(timer);
+	}
 
 	async greeting(): Promise<string | null> {
 		if (this.firstChatClosed) return null;
