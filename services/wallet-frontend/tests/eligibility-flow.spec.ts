@@ -7,6 +7,7 @@ import {
 	answerDate,
 	answerNumber,
 	completePensionerCheck,
+	fillDateOfBirth,
 	fillNumber,
 	submitAnswer,
 } from "./helpers/eligibility";
@@ -217,7 +218,7 @@ test.describe("Eligibility Navigator - Desktop layout", () => {
 			const steps: Array<(page: Page) => Promise<unknown>> = [
 				(p) => p.getByTestId("option-single_parent").click(),
 				(p) => p.getByTestId("child-date-input-0").fill("2018-03-01"),
-				(p) => p.getByTestId("dob-date-input").fill("1990-05-01"),
+				(p) => fillDateOfBirth(p, "1990-05-01"),
 				(p) => p.getByTestId("option-yes").click(),
 				(p) => p.getByTestId("option-yes").click(),
 				(p) => fillNumber(p, 2500),
