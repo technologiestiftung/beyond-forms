@@ -24,8 +24,15 @@ export async function answerNumber(page: Page, amount: number) {
 	await submitAnswer(page);
 }
 
+export async function fillDateOfBirth(page: Page, isoDate: string) {
+	const [year, month, day] = isoDate.split("-");
+	await page.getByTestId("dob-day-input").fill(day);
+	await page.getByTestId("dob-month-input").fill(month);
+	await page.getByTestId("dob-year-input").fill(year);
+}
+
 export async function answerDate(page: Page, isoDate: string) {
-	await page.getByTestId("dob-date-input").fill(isoDate);
+	await fillDateOfBirth(page, isoDate);
 	await submitAnswer(page);
 }
 

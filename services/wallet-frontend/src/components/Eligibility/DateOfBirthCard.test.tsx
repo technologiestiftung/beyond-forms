@@ -41,8 +41,15 @@ describe("DateOfBirthCard", () => {
 		expect(nextBtn).toBeDisabled();
 
 		// Simulate entering a valid date
-		const dateInput = screen.getByTestId("dob-date-input");
-		fireEvent.change(dateInput, { target: { value: "1959-01-20" } });
+		fireEvent.change(screen.getByTestId("dob-day-input"), {
+			target: { value: "20" },
+		});
+		fireEvent.change(screen.getByTestId("dob-month-input"), {
+			target: { value: "1" },
+		});
+		fireEvent.change(screen.getByTestId("dob-year-input"), {
+			target: { value: "1959" },
+		});
 		expect(onChangeMock).toHaveBeenCalledWith("1959-01-20");
 
 		// Re-render with selected value
@@ -66,5 +73,35 @@ describe("DateOfBirthCard", () => {
 			"justify-between",
 			"flex-grow",
 		);
+	});
+
+	it("rejects dates that do not exist", () => {
+		const onChangeMock = vi.fn();
+		const onClearMock = vi.fn();
+
+		render(
+			<DateOfBirthCard
+				id="dateOfBirth"
+				question="Wann bist du geboren?"
+				category="Geburtsdatum"
+				onChange={onChangeMock}
+				onClear={onClearMock}
+				onNext={vi.fn()}
+			/>,
+		);
+
+		fireEvent.change(screen.getByTestId("dob-day-input"), {
+			target: { value: "31" },
+		});
+		fireEvent.change(screen.getByTestId("dob-month-input"), {
+			target: { value: "02" },
+		});
+		fireEvent.change(screen.getByTestId("dob-year-input"), {
+			target: { value: "1990" },
+		});
+
+		expect(onChangeMock).not.toHaveBeenCalled();
+		expect(onClearMock).toHaveBeenCalled();
+		expect(screen.getByRole("alert")).toBeInTheDocument();
 	});
 });

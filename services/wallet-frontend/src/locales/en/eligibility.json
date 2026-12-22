@@ -85,7 +85,11 @@
 		"dateOfBirth": {
 			"category": "Date of birth",
 			"title": "When were you born?",
-			"tip": "Your age helps decide which benefits may apply to you. Different rules apply once you reach the standard retirement age."
+			"tip": "Your age helps decide which benefits may apply to you. Different rules apply once you reach the standard retirement age.",
+			"day": "Day",
+			"month": "Month",
+			"year": "Year",
+			"invalid": "Please enter a valid date."
 		},
 		"livesInGermany": {
 			"category": "Residence",

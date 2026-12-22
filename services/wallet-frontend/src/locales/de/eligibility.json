@@ -85,7 +85,11 @@
 		"dateOfBirth": {
 			"category": "Geburtsdatum",
 			"title": "Wann bist Du geboren?",
-			"tip": "Dein Alter entscheidet mit, welche Leistungen für Dich infrage kommen. Ab der Regelaltersgrenze gelten andere Regeln als davor."
+			"tip": "Dein Alter entscheidet mit, welche Leistungen für Dich infrage kommen. Ab der Regelaltersgrenze gelten andere Regeln als davor.",
+			"day": "Tag",
+			"month": "Monat",
+			"year": "Jahr",
+			"invalid": "Bitte gib ein gültiges Datum ein."
 		},
 		"livesInGermany": {
 			"category": "Wohnsitz",
