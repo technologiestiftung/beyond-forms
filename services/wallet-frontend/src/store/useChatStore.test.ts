@@ -96,6 +96,32 @@ describe("useChatStore", () => {
 		expect(chatService.newChat).toHaveBeenCalledOnce();
 	});
 
+	it("waits for the save of a call hung up by hand before starting a new chat", async () => {
+		let saved!: () => void;
+		const stop = vi.fn(
+			() =>
+				new Promise<void>((resolve) => {
+					saved = resolve;
+				}),
+		);
+		vi.mocked(chatService.startVoiceCall).mockImplementationOnce(
+			async () => stop,
+		);
+		const onEnd = vi.fn();
+		const hangUp = await useChatStore.getState().startVoiceCall(onEnd);
+
+		void hangUp();
+		const started = useChatStore.getState().newChat();
+		await Promise.resolve();
+		expect(stop).toHaveBeenCalledOnce();
+		expect(onEnd).not.toHaveBeenCalled();
+		expect(chatService.newChat).not.toHaveBeenCalled();
+
+		saved();
+		await started;
+		expect(chatService.newChat).toHaveBeenCalledOnce();
+	});
+
 	it("closes open cards only once the call is ready", async () => {
 		showCard();
 		await useChatStore.getState().sendMessage("Weiter");

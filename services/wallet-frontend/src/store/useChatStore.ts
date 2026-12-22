@@ -257,6 +257,14 @@ export const useChatStore = create<ChatState>()(
 					const call = crypto.randomUUID();
 					const started = conversation;
 					const current = () => started === conversation;
+					let end: (() => Promise<void>) | null = null;
+					let ending: Promise<void> | null = null;
+					// a newer call's hang-up stays pending
+					const settle = () => {
+						if (endCall === end) {
+							endCall = null;
+						}
+					};
 					const stop = await chatService.startVoiceCall({
 						onTranscript: (index, speaker, text) => {
 							if (!current()) {
@@ -277,25 +285,29 @@ export const useChatStore = create<ChatState>()(
 							}
 						},
 						onEnd: (failed) => {
-							endCall = null;
+							settle();
 							void queryClient.invalidateQueries({ queryKey: ["profile"] });
 							onEnd(failed);
 						},
 					});
-					const hangUp = async () => {
-						endCall = null;
-						await stop();
-						void queryClient.invalidateQueries({ queryKey: ["profile"] });
-					};
+					// pending until the call is saved, so newChat waits for it however the call was hung up
+					const hangUp = () =>
+						(ending ??= stop().finally(() => {
+							settle();
+							void queryClient.invalidateQueries({ queryKey: ["profile"] });
+						}));
 					if (!current()) {
 						void hangUp();
 						onEnd(false);
 						return async () => {};
 					}
-					endCall = () => {
-						onEnd(false);
+					end = () => {
+						if (!ending) {
+							onEnd(false);
+						}
 						return hangUp();
 					};
+					endCall = end;
 					return hangUp;
 				},
 
