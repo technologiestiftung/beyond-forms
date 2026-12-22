@@ -65,7 +65,7 @@ async def handle_chat_stream(
     user_service: UserService = Depends(get_user_service),
 ):
     conversation = conv_service.get_or_create_in_progress_conversation()
-    db.query(Conversations).filter(Conversations.id == conversation.id).with_for_update().one()
+    await _lock_conversation(db, conversation.id)
     history = conv_service.load_model_messages(conversation.id, limit=CHAT_CONTEXT_WINDOW_SIZE)
     adapter = AGUIAdapter(agent=klaro_agent, run_input=input_data, manage_message_history="server")
 
@@ -177,7 +177,7 @@ async def voice_chat(
 
     conv_service = ConversationService(db, user_row.id)
     conversation = conv_service.get_or_create_in_progress_conversation()
-    db.query(Conversations).filter(Conversations.id == conversation.id).with_for_update().one()
+    await _lock_conversation(db, conversation.id)
     history = conv_service.load_model_messages(conversation.id, limit=CHAT_CONTEXT_WINDOW_SIZE)
     # the call answers the cards still open
     closed = [ModelRequest(parts=parts)] if (parts := closed_cards(history)) else []
@@ -210,12 +210,14 @@ async def voice_chat(
         async for event in session:
             if isinstance(event, RealtimeResponseInterruptedEvent):
                 await websocket.send_json({"type": "interrupted"})
-            elif isinstance(event, FunctionToolResultEvent) and deps.state_dirty:
-                # the state text was set at connect; a write changes what is still open
-                await refresh_state(deps)
+            elif isinstance(event, FunctionToolResultEvent):
+                if deps.state_dirty:
+                    # the state text was set at connect; a write changes what is still open
+                    await refresh_state(deps)
+                    if deps.application_state:
+                        await session.send(SystemPromptPart(deps.application_state), respond=False)
+                # a read opens a transaction too: release its pooled connection for the rest of the call
                 db.commit()
-                if deps.application_state:
-                    await session.send(SystemPromptPart(deps.application_state), respond=False)
 
     session = None
     close_code = 1000
@@ -241,6 +243,13 @@ async def voice_chat(
             await websocket.close(close_code)
 
 
+async def _lock_conversation(db: Session, conversation_id: uuid.UUID) -> None:
+    """Waits for the conversation's row lock off the event loop: the request holding it needs the loop to commit."""
+    await asyncio.to_thread(
+        lambda: db.query(Conversations).filter(Conversations.id == conversation_id).with_for_update().one()
+    )
+
+
 async def _until_first_done(*coroutines) -> None:
     """Runs the coroutines until the first one ends, cancels the rest and raises what the first raised."""
     tasks = [asyncio.create_task(c) for c in coroutines]
@@ -249,7 +258,7 @@ async def _until_first_done(*coroutines) -> None:
         task.cancel()
     for task in done:
         task.result()
-        
+
 
 @router.get("/chat/greeting")
 def chat_greeting(conv_service: ConversationService = Depends(get_conversation_service)):
