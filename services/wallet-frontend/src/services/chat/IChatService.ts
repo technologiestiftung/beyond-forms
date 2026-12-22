@@ -51,6 +51,6 @@ export interface IChatService {
 		onText: (utterance: string, final: boolean) => void,
 		onEnd: (failed: boolean) => void,
 	): Promise<() => void>;
-	/** Opens a voice call with the assistant; resolves to the function that hangs up. */
-	startVoiceCall(callbacks: VoiceCallCallbacks): Promise<() => void>;
+	/** Opens a voice call with the assistant; resolves to the function that hangs up, which resolves once the call is saved. */
+	startVoiceCall(callbacks: VoiceCallCallbacks): Promise<() => Promise<void>>;
 }

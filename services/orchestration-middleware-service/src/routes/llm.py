@@ -187,7 +187,8 @@ async def voice_chat(
     )
 
     async def upstream():
-        async for chunk in websocket.iter_bytes():
+        # a text frame hangs up: the call is saved before the socket closes, so the wallet can wait for it
+        while (chunk := (await websocket.receive()).get("bytes")) is not None:
             await session.send_audio(chunk)
 
     async def audio():

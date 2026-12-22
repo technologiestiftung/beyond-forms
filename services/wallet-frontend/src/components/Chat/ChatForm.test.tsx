@@ -207,7 +207,7 @@ describe("ChatForm", () => {
 	it("locks the input during a call, shows its transcripts and hangs up", async () => {
 		useChatStore.setState({ messages: [] });
 		let callbacks!: VoiceCallCallbacks;
-		const hangUp = vi.fn<() => void>();
+		const hangUp = vi.fn<() => Promise<void>>();
 		vi.mocked(chatService.startVoiceCall).mockImplementationOnce(async (c) => {
 			callbacks = c;
 			return hangUp;
@@ -247,7 +247,7 @@ describe("ChatForm", () => {
 		let callbacks!: VoiceCallCallbacks;
 		vi.mocked(chatService.startVoiceCall).mockImplementationOnce(async (c) => {
 			callbacks = c;
-			return () => {};
+			return async () => {};
 		});
 		const { call } = renderChatForm();
 

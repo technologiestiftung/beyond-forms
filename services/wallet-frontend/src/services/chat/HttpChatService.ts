@@ -47,6 +47,8 @@ function failedToolResult(content: string): boolean {
 }
 
 // 16-bit PCM in chunks of `samples`
+const VOICE_SAVE_TIMEOUT_MS = 5000;
+
 const PCM_WORKLET = `registerProcessor("pcm16", class extends AudioWorkletProcessor {
 				constructor(options) {
 					super();
@@ -258,7 +260,7 @@ export class HttpChatService implements IChatService {
 		onTranscript,
 		onReady,
 		onEnd,
-	}: VoiceCallCallbacks): Promise<() => void> {
+	}: VoiceCallCallbacks): Promise<() => Promise<void>> {
 		// Gemini Live takes 16 kHz and speaks 24 kHz; created before any await, while the click still allows playback
 		const speaker = new AudioContext({ sampleRate: 24000 });
 		const playing = new Set<AudioBufferSourceNode>();
@@ -279,7 +281,12 @@ export class HttpChatService implements IChatService {
 		const socket = new WebSocket(socketUrl("/ws/voice"));
 		socket.binaryType = "arraybuffer";
 		let stopped = false;
+		let closed!: () => void;
+		const saved = new Promise<void>((resolve) => {
+			closed = resolve;
+		});
 		socket.onclose = (e) => {
+			closed();
 			if (!stopped) {
 				hangUp();
 				onEnd(e.code !== 1000);
@@ -315,7 +322,16 @@ export class HttpChatService implements IChatService {
 		return () => {
 			stopped = true;
 			hangUp();
-			socket.close();
+			if (socket.readyState === WebSocket.OPEN) {
+				socket.send("end");
+				setTimeout(() => {
+					socket.close();
+					closed();
+				}, VOICE_SAVE_TIMEOUT_MS);
+			} else {
+				socket.close();
+			}
+			return saved;
 		};
 	}
 

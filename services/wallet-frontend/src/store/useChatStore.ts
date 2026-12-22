@@ -52,7 +52,9 @@ interface ChatState {
 		values: Record<string, ChatCardValue>,
 	) => Promise<void>;
 	/** Starts a voice call whose transcripts join the chat; resolves to the function that hangs up. */
-	startVoiceCall: (onEnd: (failed: boolean) => void) => Promise<() => void>;
+	startVoiceCall: (
+		onEnd: (failed: boolean) => void,
+	) => Promise<() => Promise<void>>;
 	newChat: () => Promise<void>;
 	clearError: () => void;
 	reset: () => void;
@@ -157,7 +159,7 @@ export const useChatStore = create<ChatState>()(
 
 			// bumped by newChat so an old call can't write into the new chat
 			let conversation = 0;
-			let endCall: (() => void) | null = null;
+			let endCall: (() => Promise<void>) | null = null;
 
 			// the server answers any open card with the next message or call instead
 			const closeOpenCards = () =>
@@ -278,19 +280,19 @@ export const useChatStore = create<ChatState>()(
 							onEnd(failed);
 						},
 					});
-					const hangUp = () => {
+					const hangUp = async () => {
 						endCall = null;
-						stop();
+						await stop();
 						void queryClient.invalidateQueries({ queryKey: ["profile"] });
 					};
 					if (!current()) {
-						hangUp();
+						void hangUp();
 						onEnd(false);
-						return () => {};
+						return async () => {};
 					}
 					endCall = () => {
-						hangUp();
 						onEnd(false);
+						return hangUp();
 					};
 					return hangUp;
 				},
@@ -299,9 +301,10 @@ export const useChatStore = create<ChatState>()(
 
 				newChat: async () => {
 					conversation++;
-					endCall?.();
 					set({ messages: [], isLoading: true, error: null });
 					try {
+						// the server rejects the call's transcript once the conversation is closed
+						await endCall?.();
 						await chatService.newChat();
 						set({ isLoading: false, error: null });
 					} catch (e) {

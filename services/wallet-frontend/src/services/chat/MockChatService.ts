@@ -58,7 +58,7 @@ export class MockChatService implements IChatService {
 		onTranscript,
 		onReady,
 		onEnd,
-	}: VoiceCallCallbacks): Promise<() => void> {
+	}: VoiceCallCallbacks): Promise<() => Promise<void>> {
 		onReady();
 		const turns: ["user" | "assistant", string][] = [
 			["user", "Kann ich Grundsicherung bekommen?"],
@@ -74,7 +74,7 @@ export class MockChatService implements IChatService {
 				onEnd(false);
 			}
 		}, 600);
-		return () => clearInterval(timer);
+		return async () => clearInterval(timer);
 	}
 
 	async newChat(): Promise<void> {
