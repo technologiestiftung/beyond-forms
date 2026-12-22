@@ -36,6 +36,8 @@ export interface VoiceCallCallbacks {
 		speaker: "user" | "assistant",
 		text: string,
 	) => void;
+	/** The server reached the model; from here on the call answers the open cards. */
+	onReady: () => void;
 	/** The call ended without the user hanging up. */
 	onEnd: (failed: boolean) => void;
 }

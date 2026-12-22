@@ -56,8 +56,10 @@ export class MockChatService implements IChatService {
 
 	async startVoiceCall({
 		onTranscript,
+		onReady,
 		onEnd,
 	}: VoiceCallCallbacks): Promise<() => void> {
+		onReady();
 		const turns: ["user" | "assistant", string][] = [
 			["user", "Kann ich Grundsicherung bekommen?"],
 			["assistant", "Das schauen wir uns gemeinsam an. Wie alt bist Du?"],

@@ -155,6 +155,10 @@ export const useChatStore = create<ChatState>()(
 				return outcome;
 			};
 
+			// bumped by newChat so an old call can't write into the new chat
+			let conversation = 0;
+			let endCall: (() => void) | null = null;
+
 			// the server answers any open card with the next message or call instead
 			const closeOpenCards = () =>
 				set((s) => ({
@@ -247,8 +251,13 @@ export const useChatStore = create<ChatState>()(
 
 				startVoiceCall: async (onEnd) => {
 					const call = crypto.randomUUID();
+					const started = conversation;
+					const current = () => started === conversation;
 					const stop = await chatService.startVoiceCall({
 						onTranscript: (index, speaker, text) => {
+							if (!current()) {
+								return;
+							}
 							const id = `${call}-${index}`;
 							set((s) => ({
 								messages: s.messages.some((m) => m.id === id)
@@ -258,21 +267,39 @@ export const useChatStore = create<ChatState>()(
 									: [...s.messages, { id, role: speaker, content: text }],
 							}));
 						},
+						onReady: () => {
+							if (current()) {
+								closeOpenCards();
+							}
+						},
 						onEnd: (failed) => {
+							endCall = null;
 							void queryClient.invalidateQueries({ queryKey: ["profile"] });
 							onEnd(failed);
 						},
 					});
-					closeOpenCards();
-					return () => {
+					const hangUp = () => {
+						endCall = null;
 						stop();
 						void queryClient.invalidateQueries({ queryKey: ["profile"] });
 					};
+					if (!current()) {
+						hangUp();
+						onEnd(false);
+						return () => {};
+					}
+					endCall = () => {
+						hangUp();
+						onEnd(false);
+					};
+					return hangUp;
 				},
 
 				clearError: () => set({ error: null }),
 
 				newChat: async () => {
+					conversation++;
+					endCall?.();
 					set({ messages: [], isLoading: true, error: null });
 					try {
 						await chatService.newChat();

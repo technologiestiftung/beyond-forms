@@ -177,6 +177,8 @@ async def voice_chat(
     closed = [ModelRequest(parts=parts)] if (parts := closed_cards(history)) else []
     deps = KlaroDeps(db=db, user_row=user_row)
     await refresh_state(deps)
+    # a call may last minutes: don't hold a pooled connection meanwhile
+    db.commit()
     realtime = klaro_voice_agent.realtime(
         build_realtime_model(),
         deps=deps,
@@ -206,6 +208,7 @@ async def voice_chat(
             elif isinstance(event, FunctionToolResultEvent) and deps.state_dirty:
                 # the state text was set at connect; a write changes what is still open
                 await refresh_state(deps)
+                db.commit()
                 if deps.application_state:
                     await session.send(SystemPromptPart(deps.application_state), respond=False)
 
@@ -213,6 +216,7 @@ async def voice_chat(
     close_code = 1000
     try:
         async with realtime.session() as session:
+            await websocket.send_json({"type": "ready"})
             await _until_first_done(upstream(), audio(), transcripts(), events())
     except Exception:
         close_code = 1011

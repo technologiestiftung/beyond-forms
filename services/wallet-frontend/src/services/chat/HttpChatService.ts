@@ -256,6 +256,7 @@ export class HttpChatService implements IChatService {
 
 	async startVoiceCall({
 		onTranscript,
+		onReady,
 		onEnd,
 	}: VoiceCallCallbacks): Promise<() => void> {
 		// Gemini Live takes 16 kHz and speaks 24 kHz; created before any await, while the click still allows playback
@@ -291,6 +292,8 @@ export class HttpChatService implements IChatService {
 					// the user cut the reply off: drop what is still queued to play
 					playing.forEach((source) => source.stop());
 					playAt = 0;
+				} else if (message.type === "ready") {
+					onReady();
 				} else {
 					onTranscript(message.index, message.speaker, message.text);
 				}

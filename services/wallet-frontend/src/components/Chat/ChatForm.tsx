@@ -98,6 +98,7 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 			return;
 		}
 		session.current++;
+		setStarting(false);
 		stop();
 		setCall("starting");
 		setCallError(false);
