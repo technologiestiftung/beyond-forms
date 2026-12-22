@@ -200,6 +200,29 @@
 	@apply line-through opacity-80;
 }
 
+.markdown-container--greeting h2 {
+	@apply text-[20px] font-bold;
+}
+
+.markdown-container--greeting h2 strong {
+	@apply rounded-md bg-primary-green-500 px-1.5 font-bold text-primary-blue-500;
+}
+
+.markdown-container--greeting ol {
+	@apply my-3 list-none space-y-2 pl-0;
+	counter-reset: step;
+}
+
+.markdown-container--greeting ol li {
+	@apply flex items-center gap-2.5 pl-0;
+	counter-increment: step;
+}
+
+.markdown-container--greeting ol li::before {
+	@apply flex size-6 shrink-0 items-center justify-center rounded-full bg-primary-green-500 text-xs font-bold text-primary-blue-500;
+	content: counter(step);
+}
+
 /* User bubble (dark): invert text and surfaces */
 .markdown-container--user {
 	@apply text-white;

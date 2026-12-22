@@ -34,6 +34,8 @@ export interface IChatService {
 	/** Resumes the run that waits on a card with the values the user clicked. */
 	answerCard(options: AnswerCardOptions): Promise<void>;
 	newChat(): Promise<void>;
+	/** Klaro's first message, only in the user's first chat. */
+	greeting(): Promise<string | null>;
 	startTranscription(
 		onText: (utterance: string, final: boolean) => void,
 		onEnd: (failed: boolean) => void,
