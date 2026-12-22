@@ -450,6 +450,15 @@ resource "google_cloud_run_v2_service" "middleware_service" {
         }
       }
       env {
+        name = "GEMINI_API_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.gemini_api_key.secret_id
+            version = "latest"
+          }
+        }
+      }
+      env {
         name  = "MIDDLEWARE_SERVICE_URL"
         value = "https://${var.app_name}-${each.key}-orchestration-middleware-service-xk7qpppwga-oe.a.run.app"
       }

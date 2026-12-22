@@ -6,6 +6,7 @@ import {
 	Users,
 	Mail,
 	Smartphone,
+	Speech,
 	Menu,
 	X,
 	LogOut,
@@ -132,6 +133,10 @@ export const PaperclipIcon: React.FC<IconProps> = ({ className }) => (
 
 export const MicIcon: React.FC<IconProps> = ({ className }) => (
 	<Mic className={className} strokeWidth={2.5} aria-hidden="true" />
+);
+
+export const CallIcon: React.FC<IconProps> = ({ className }) => (
+	<Speech className={className} strokeWidth={2.5} aria-hidden="true" />
 );
 
 export const StopIcon: React.FC<IconProps> = ({ className }) => (

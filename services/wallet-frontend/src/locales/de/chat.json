@@ -15,6 +15,9 @@
 	"record": "Spracheingabe starten",
 	"stop_recording": "Aufnahme beenden",
 	"transcribe_error": "Die Aufnahme konnte nicht umgewandelt werden. Bitte versuche es erneut.",
+	"start_call": "Sprachanruf starten",
+	"end_call": "Sprachanruf beenden",
+	"call_error": "Der Sprachanruf konnte nicht gestartet werden oder wurde unterbrochen. Bitte versuche es erneut.",
 	"error": {
 		"general": "Die Nachricht konnte nicht gesendet werden. Bitte versuche es später erneut.",
 		"dismiss": "Schließen"

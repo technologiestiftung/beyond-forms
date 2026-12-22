@@ -25,6 +25,11 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 	const [starting, setStarting] = useState(false);
 	const [recording, setRecording] = useState(false);
 	const [micError, setMicError] = useState(false);
+	const startVoiceCall = useChatStore((s) => s.startVoiceCall);
+	const hangUp = useRef<(() => void) | null>(null);
+	const unmounted = useRef(false);
+	const [call, setCall] = useState<"off" | "starting" | "on">("off");
+	const [callError, setCallError] = useState(false);
 
 	const stop = () => {
 		stopRecording.current?.();
@@ -85,6 +90,39 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 		}
 	};
 
+	const toggleCall = async () => {
+		if (hangUp.current) {
+			hangUp.current();
+			hangUp.current = null;
+			setCall("off");
+			return;
+		}
+		session.current++;
+		stop();
+		setCall("starting");
+		setCallError(false);
+		let ended = false;
+		try {
+			const end = await startVoiceCall((failed) => {
+				ended = true;
+				hangUp.current = null;
+				setCall("off");
+				setCallError(failed);
+			});
+			if (unmounted.current) {
+				end();
+			} else if (!ended) {
+				hangUp.current = end;
+				setCall("on");
+			}
+		} catch {
+			if (!unmounted.current) {
+				setCall("off");
+				setCallError(true);
+			}
+		}
+	};
+
 	useEffect(
 		() => () => {
 			session.current++;
@@ -92,6 +130,14 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 		},
 		[],
 	);
+
+	useEffect(() => {
+		unmounted.current = false;
+		return () => {
+			unmounted.current = true;
+			hangUp.current?.();
+		};
+	}, []);
 
 	const textarea = useRef<HTMLTextAreaElement>(null);
 	useEffect(() => {
@@ -164,13 +210,14 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 					placeholder={t("input_placeholder")}
 					aria-label={t("input_placeholder")}
 					autoComplete="off"
-					disabled={isLoading}
+					disabled={isLoading || call !== "off"}
 					data-testid="chat-input"
 					className="flex-1 min-w-0 min-h-12 max-h-36 py-3 px-4 resize-none bg-white border border-brand-border-subtle rounded-2xl text-body text-brand-black placeholder:text-brand-black/70 outline-none focus:border-brand-primary transition-colors disabled:opacity-60"
 				/>
 				<button
 					type="button"
 					onClick={toggleRecording}
+					disabled={call !== "off"}
 					data-testid="chat-mic"
 					className={`size-12 flex items-center justify-center rounded-full text-white disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary-blue-500 transition-colors shrink-0 ${recording ? "bg-red-600 hover:bg-red-600/90 animate-pulse" : "bg-primary-blue-500 hover:bg-primary-blue-500/90"}`}
 					aria-label={t(recording ? "stop_recording" : "record")}
@@ -183,8 +230,23 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 					)}
 				</button>
 				<button
+					type="button"
+					onClick={toggleCall}
+					disabled={call === "starting" || (call === "off" && isLoading)}
+					data-testid="chat-call"
+					className={`size-12 flex items-center justify-center rounded-full text-white disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary-blue-500 transition-colors shrink-0 ${call === "on" ? "bg-red-600 hover:bg-red-600/90" : "bg-primary-blue-500 hover:bg-primary-blue-500/90"}`}
+					aria-label={t(call === "on" ? "end_call" : "start_call")}
+					aria-pressed={call === "on"}
+				>
+					{call === "on" ? (
+						<Icons.StopIcon className="size-5" />
+					) : (
+						<Icons.CallIcon className="size-5" />
+					)}
+				</button>
+				<button
 					type="submit"
-					disabled={!inputValue.trim() || isLoading}
+					disabled={!inputValue.trim() || isLoading || call !== "off"}
 					data-testid="chat-send"
 					className="size-12 flex items-center justify-center bg-primary-blue-500 rounded-full text-white disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed hover:bg-primary-blue-500/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary-blue-500 transition-colors shrink-0"
 					aria-label={t("send")}
@@ -199,6 +261,11 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 			{micError && (
 				<p role="alert" className="mt-2 text-sm text-red-600">
 					{t("transcribe_error")}
+				</p>
+			)}
+			{callError && (
+				<p role="alert" className="mt-2 text-sm text-red-600">
+					{t("call_error")}
 				</p>
 			)}
 		</div>

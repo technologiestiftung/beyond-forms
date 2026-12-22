@@ -8,7 +8,7 @@ from pydantic_ai.capabilities import AbstractCapability, Thinking
 from src.agent.application_state import ApplicationState
 from src.agent.deps import KlaroDeps
 from src.agent.tools import beyond_forms_toolset
-from src.prompts import SYSTEM_PROMPT
+from src.prompts import SYSTEM_PROMPT, VOICE_PROMPT
 
 logger = logging.getLogger(__name__)
 
@@ -36,4 +36,12 @@ klaro_agent = Agent(
     toolsets=[beyond_forms_toolset],
     output_type=[str, DeferredToolRequests],
     capabilities=[Thinking(effort="low"), ApplicationState(), RunHooks()],
+)
+
+# a call can't wait for a click on a card, so the model says the options instead
+klaro_voice_agent = Agent(
+    instructions=[SYSTEM_PROMPT, VOICE_PROMPT],
+    deps_type=KlaroDeps,
+    toolsets=[beyond_forms_toolset.filtered(lambda ctx, tool: tool.name != "show_card")],
+    capabilities=[RunHooks()],
 )

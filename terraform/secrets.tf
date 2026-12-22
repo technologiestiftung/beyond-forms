@@ -67,3 +67,10 @@ resource "google_secret_manager_secret" "langfuse_secret_key" {
     auto {}
   }
 }
+
+resource "google_secret_manager_secret" "gemini_api_key" {
+  secret_id = "GEMINI_API_KEY"
+  replication {
+    auto {}
+  }
+}

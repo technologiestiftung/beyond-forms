@@ -1,4 +1,5 @@
 import asyncio
+import dataclasses
 import logging
 import os
 import uuid
@@ -10,14 +11,18 @@ from fastapi import APIRouter, Body, Depends, HTTPException, WebSocket
 from google import genai
 from google.genai import types as genai_types
 from pydantic_ai.exceptions import UserError
+from pydantic_ai.messages import FunctionToolResultEvent, ModelRequest, SystemPromptPart
+from pydantic_ai.realtime import RealtimeResponseInterruptedEvent
 from pydantic_ai.ui.ag_ui import AGUIAdapter
 from pydantic_core import to_json
 from sqlalchemy.orm import Session
+from starlette.websockets import WebSocketState
 
 from src.agent.deps import KlaroDeps
-from src.agent.klaro_agent import klaro_agent
-from src.agent.model import build_model
-from src.agent.tools import added_messages, deny_open_cards, failed_turn, open_cards
+from src.agent.application_state import refresh_state
+from src.agent.klaro_agent import klaro_agent, klaro_voice_agent
+from src.agent.model import build_model, build_realtime_model
+from src.agent.tools import added_messages, closed_cards, deny_open_cards, failed_turn, open_cards
 from src.db import get_db
 from src.models import Users as DbUser, Conversations
 from src.services.conversation_service import ConversationService, get_conversation_service
@@ -145,13 +150,94 @@ async def transcribe_live(websocket: WebSocket, token: str | None = None):
             except TimeoutError:
                 return
 
-        tasks = [asyncio.create_task(upstream()), asyncio.create_task(downstream())]
-        done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-        for task in pending:
-            task.cancel()
-        for task in done:
-            task.result()
+        await _until_first_done(upstream(), downstream())
     await websocket.close()
+
+
+@router.websocket("/ws/voice")
+async def voice_chat(
+    websocket: WebSocket,
+    token: str | None = None,
+    db: Session = Depends(get_db),
+    user_service: UserService = Depends(get_user_service),
+):
+    """A voice call with Klaro: 16 kHz PCM16 from the browser, 24 kHz PCM16 back as binary frames, and JSON frames
+    for the transcripts and for a reply the user cut off. The call is saved to the open conversation when it ends."""
+    current_user = await get_current_user(token=token)
+    user_row = current_user and _load_user_row(db, user_service, current_user)
+    if not user_row:
+        await websocket.close(code=4003)
+        return
+    await websocket.accept()
+
+    conv_service = ConversationService(db, user_row.id)
+    conversation = conv_service.get_or_create_in_progress_conversation()
+    history = conv_service.load_model_messages(conversation.id, limit=CHAT_CONTEXT_WINDOW_SIZE)
+    # the call answers the cards still open
+    closed = [ModelRequest(parts=parts)] if (parts := closed_cards(history)) else []
+    deps = KlaroDeps(db=db, user_row=user_row)
+    await refresh_state(deps)
+    realtime = klaro_voice_agent.realtime(
+        build_realtime_model(),
+        deps=deps,
+        instructions=deps.application_state or None,
+        message_history=[*history, *closed],
+        conversation_id=str(conversation.id),
+    )
+
+    async def upstream():
+        async for chunk in websocket.iter_bytes():
+            await session.send_audio(chunk)
+
+    async def audio():
+        async for chunk in session.stream_audio():
+            await websocket.send_bytes(chunk)
+
+    async def transcripts():
+        async for update in session.stream_transcripts(delta=True):
+            await websocket.send_json(
+                {"type": "transcript", "index": update.index, "speaker": update.speaker, "text": update.transcript}
+            )
+
+    async def events():
+        async for event in session:
+            if isinstance(event, RealtimeResponseInterruptedEvent):
+                await websocket.send_json({"type": "interrupted"})
+            elif isinstance(event, FunctionToolResultEvent) and deps.state_dirty:
+                # the state text was set at connect; a write changes what is still open
+                await refresh_state(deps)
+                if deps.application_state:
+                    await session.send(SystemPromptPart(deps.application_state), respond=False)
+
+    session = None
+    close_code = 1000
+    try:
+        async with realtime.session() as session:
+            await _until_first_done(upstream(), audio(), transcripts(), events())
+    except Exception:
+        close_code = 1011
+        raise
+    finally:
+        if session is not None:
+            # the state was recomputed for each request of the call, as it is for each request of a chat
+            messages = [
+                dataclasses.replace(message, parts=parts)
+                for message in session.new_messages()
+                if (parts := [p for p in message.parts if not isinstance(p, SystemPromptPart)])
+            ]
+            conv_service.save_model_messages(conversation.id, [*closed, *messages])
+        if websocket.client_state == WebSocketState.CONNECTED:
+            await websocket.close(close_code)
+
+
+async def _until_first_done(*coroutines) -> None:
+    """Runs the coroutines until the first one ends, cancels the rest and raises what the first raised."""
+    tasks = [asyncio.create_task(c) for c in coroutines]
+    done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+    for task in pending:
+        task.cancel()
+    for task in done:
+        task.result()
 
 
 @router.post("/chat/new")

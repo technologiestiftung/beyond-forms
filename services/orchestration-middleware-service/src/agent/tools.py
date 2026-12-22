@@ -268,13 +268,17 @@ def deny_open_cards(history: list[ModelMessage]) -> Optional[DeferredToolResults
     return DeferredToolResults(approvals={call.tool_call_id: ToolDenied(ANSWERED_IN_CHAT) for call in calls})
 
 
-def failed_turn(history: list[ModelMessage], prompt: str) -> ModelRequest:
-    """The user's message of a run that failed, with the cards it closed, so the next run follows on from it."""
-    denied = [
+def closed_cards(history: list[ModelMessage]) -> list[ToolReturnPart]:
+    """The results of the cards still open, for a turn that answers them some other way."""
+    return [
         ToolReturnPart(call.tool_name, ANSWERED_IN_CHAT, tool_call_id=call.tool_call_id, outcome="denied")
         for call in open_cards(history)
     ]
-    return ModelRequest(parts=[*denied, UserPromptPart(content=prompt)])
+
+
+def failed_turn(history: list[ModelMessage], prompt: str) -> ModelRequest:
+    """The user's message of a run that failed, with the cards it closed, so the next run follows on from it."""
+    return ModelRequest(parts=[*closed_cards(history), UserPromptPart(content=prompt)])
 
 
 def added_messages(

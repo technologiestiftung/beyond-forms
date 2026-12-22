@@ -51,6 +51,8 @@ interface ChatState {
 		toolCallId: string,
 		values: Record<string, ChatCardValue>,
 	) => Promise<void>;
+	/** Starts a voice call whose transcripts join the chat; resolves to the function that hangs up. */
+	startVoiceCall: (onEnd: (failed: boolean) => void) => Promise<() => void>;
 	newChat: () => Promise<void>;
 	clearError: () => void;
 	reset: () => void;
@@ -153,6 +155,16 @@ export const useChatStore = create<ChatState>()(
 				return outcome;
 			};
 
+			// the server answers any open card with the next message or call instead
+			const closeOpenCards = () =>
+				set((s) => ({
+					messages: s.messages.map((m) =>
+						m.role === "card" && m.answer === undefined
+							? { ...m, closed: true }
+							: m,
+					),
+				}));
+
 			return {
 				messages: [],
 				isLoading: false,
@@ -176,15 +188,6 @@ export const useChatStore = create<ChatState>()(
 							},
 						],
 					}));
-					// the server answers any open card with this message instead
-					const closeOpenCards = () =>
-						set((s) => ({
-							messages: s.messages.map((m) =>
-								m.role === "card" && m.answer === undefined
-									? { ...m, closed: true }
-									: m,
-							),
-						}));
 					await streamReply(
 						(callbacks) =>
 							chatService.sendMessage({ content: trimmed, ...callbacks }),
@@ -240,6 +243,31 @@ export const useChatStore = create<ChatState>()(
 								: m,
 						),
 					}));
+				},
+
+				startVoiceCall: async (onEnd) => {
+					const call = crypto.randomUUID();
+					const stop = await chatService.startVoiceCall({
+						onTranscript: (index, speaker, text) => {
+							const id = `${call}-${index}`;
+							set((s) => ({
+								messages: s.messages.some((m) => m.id === id)
+									? s.messages.map((m) =>
+											m.id === id ? { ...m, content: text } : m,
+										)
+									: [...s.messages, { id, role: speaker, content: text }],
+							}));
+						},
+						onEnd: (failed) => {
+							void queryClient.invalidateQueries({ queryKey: ["profile"] });
+							onEnd(failed);
+						},
+					});
+					closeOpenCards();
+					return () => {
+						stop();
+						void queryClient.invalidateQueries({ queryKey: ["profile"] });
+					};
 				},
 
 				clearError: () => set({ error: null }),
