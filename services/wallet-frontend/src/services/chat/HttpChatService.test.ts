@@ -69,6 +69,15 @@ describe("HttpChatService", () => {
 		vi.clearAllMocks();
 	});
 
+	it("loads the greeting from the server", async () => {
+		vi.mocked(fetch).mockResolvedValue(
+			new Response(JSON.stringify({ greeting: "Hallo" }), { status: 200 }),
+		);
+
+		expect(await service.greeting()).toBe("Hallo");
+		expect(vi.mocked(fetch).mock.calls[0][0]).toMatch(/\/chat\/greeting$/);
+	});
+
 	it("POSTs the user message as RunAgentInput with SSE Accept and auth headers", async () => {
 		vi.mocked(fetch).mockResolvedValue(
 			streamResponse([RUN_STARTED, RUN_FINISHED]),

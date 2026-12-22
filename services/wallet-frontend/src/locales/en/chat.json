@@ -18,16 +18,11 @@
 	"start_call": "Start voice call",
 	"end_call": "End voice call",
 	"call_error": "The voice call could not be started or was interrupted. Please try again.",
+	"start": "Start now",
+	"disclaimer": "Klaro can make mistakes. Please check all details yourself before you submit an application.",
 	"error": {
 		"general": "We could not send your message. Please try again later.",
 		"dismiss": "Dismiss"
-	},
-	"welcome": {
-		"heading": "Hello, I'm Klaro",
-		"description": "I can help with questions about basic security benefits, applications, documents, and next steps.",
-		"quick_action1": "Can I receive basic security benefits?",
-		"quick_action2": "What documents do I need?",
-		"quick_action3": "How do I submit an application?"
 	},
 	"card": {
 		"submit": "Save",

@@ -14,6 +14,7 @@ from pydantic_ai.messages import (
     UserPromptPart,
 )
 
+from src.prompts import GREETING
 from src.services.conversation_service import ConversationService
 from src.models import Conversations, ConversationMessages, ConversationStatusType, ChatMessageRoleType
 
@@ -490,3 +491,27 @@ class TestGetConversationById:
             conv_service.get_conversation_by_id(conversation_id)
 
         assert exc_info.value.status_code == 403
+
+
+class TestIsFirstChat:
+    """Tests for is_first_chat."""
+
+    def _first_message(self, mock_db, conv_service, first) -> bool:
+        query = mock_db.query.return_value.join.return_value.filter.return_value
+        query.order_by.return_value.first.return_value = first
+        return conv_service.is_first_chat()
+
+    def test_before_anything_was_said(self, mock_db, conv_service):
+        assert self._first_message(mock_db, conv_service, None)
+
+    def test_in_the_chat_the_greeting_opened(self, mock_db, conv_service):
+        first = MagicMock(content=GREETING, status=ConversationStatusType.IN_PROGRESS)
+        assert self._first_message(mock_db, conv_service, first)
+
+    def test_not_after_that_chat_was_closed(self, mock_db, conv_service):
+        first = MagicMock(content=GREETING, status=ConversationStatusType.CLOSED)
+        assert not self._first_message(mock_db, conv_service, first)
+
+    def test_not_for_users_who_chatted_before_the_greeting(self, mock_db, conv_service):
+        first = MagicMock(content="Hallo", status=ConversationStatusType.IN_PROGRESS)
+        assert not self._first_message(mock_db, conv_service, first)

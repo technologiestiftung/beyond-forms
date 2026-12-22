@@ -16,6 +16,8 @@ const MOCK_REPLIES = [
  */
 export class MockChatService implements IChatService {
 	private replyIndex = 0;
+	private chatStarted = false;
+	private firstChatClosed = false;
 
 	async sendMessage(options: SendMessageOptions): Promise<void> {
 		const { onResponse, onDone, onError, signal } = options;
@@ -26,12 +28,14 @@ export class MockChatService implements IChatService {
 		const text =
 			MOCK_REPLIES[this.replyIndex % MOCK_REPLIES.length] ?? MOCK_REPLIES[0];
 		this.replyIndex += 1;
+		this.chatStarted = true;
 
 		onResponse(text);
 		onDone();
 	}
 
 	async answerCard(options: AnswerCardOptions): Promise<void> {
+		this.chatStarted = true;
 		options.onResponse("Danke, das habe ich gespeichert.");
 		options.onDone();
 	}
@@ -75,10 +79,15 @@ export class MockChatService implements IChatService {
 			}
 		}, 600);
 		return async () => clearInterval(timer);
+
+	async greeting(): Promise<string | null> {
+		if (this.firstChatClosed) return null;
+		return "## Hallo, ich bin **Klaro**\n\nDas ist eine Demo-Begrüßung.";
 	}
 
 	async newChat(): Promise<void> {
 		this.replyIndex = 0;
+		this.firstChatClosed ||= this.chatStarted;
 		await new Promise((resolve) => setTimeout(resolve, 100));
 	}
 }

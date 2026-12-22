@@ -18,16 +18,11 @@
 	"start_call": "Sprachanruf starten",
 	"end_call": "Sprachanruf beenden",
 	"call_error": "Der Sprachanruf konnte nicht gestartet werden oder wurde unterbrochen. Bitte versuche es erneut.",
+	"start": "Jetzt starten",
+	"disclaimer": "Klaro kann Fehler machen. Bitte prüfen Sie alle Angaben selbst, bevor Sie einen Antrag abgeben.",
 	"error": {
 		"general": "Die Nachricht konnte nicht gesendet werden. Bitte versuche es später erneut.",
 		"dismiss": "Schließen"
-	},
-	"welcome": {
-		"heading": "Hallo, ich bin Klaro",
-		"description": "Ich helfe Dir bei Fragen zu Grundsicherung, Anträgen, Dokumenten und den nächsten Schritten.",
-		"quick_action1": "Kann ich Grundsicherung bekommen?",
-		"quick_action2": "Welche Unterlagen brauche ich?",
-		"quick_action3": "Wie stelle ich einen Antrag?"
 	},
 	"card": {
 		"submit": "Speichern",

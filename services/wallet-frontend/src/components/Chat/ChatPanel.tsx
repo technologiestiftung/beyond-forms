@@ -1,10 +1,15 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useChatStore } from "../../store/useChatStore";
+import { useQuery } from "@tanstack/react-query";
+import { chatService } from "../../services/chat";
+import {
+	CHAT_GREETING_QUERY_KEY,
+	useChatStore,
+} from "../../store/useChatStore";
 import * as Icons from "../ui/Icons";
 import { ChatForm } from "./ChatForm";
-import { WelcomeCard } from "./WelcomeCard";
 import { ChatMessage } from "./ChatMessage";
+import { ChatGreeting } from "./ChatGreeting";
 import { ChatCard } from "./ChatCard";
 import { ChatTypingIndicator } from "./ChatTypingIndicator";
 import { ChatErrorMessage } from "./ChatErrorMessage";
@@ -43,6 +48,13 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
 		},
 		[sendMessage],
 	);
+
+	// the server opens the user's first chat with it
+	const greeting = useQuery({
+		queryKey: CHAT_GREETING_QUERY_KEY,
+		queryFn: () => chatService.greeting(),
+		staleTime: Infinity,
+	});
 
 	useLayoutEffect(() => {
 		if (showChatHistory) {
@@ -123,10 +135,21 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
 							data-testid="chat-message-list"
 						>
 							<div className="flex flex-col gap-6">
-								<WelcomeCard
-									disabled={isLoading}
-									onQuickAction={submitUserMessage}
-								/>
+								{greeting.isPending && <ChatTypingIndicator />}
+								{greeting.data && !greeting.isFetching && (
+									// a new key once the chat starts, so a new chat streams it again
+									<ChatGreeting
+										key={messages.length === 0 ? "new" : "started"}
+										text={greeting.data}
+										stream={messages.length === 0}
+										onStart={
+											messages.length === 0
+												? () => submitUserMessage(t("start"))
+												: undefined
+										}
+										disabled={isLoading}
+									/>
+								)}
 
 								{messages.map((msg) => {
 									if (msg.role === "card") {

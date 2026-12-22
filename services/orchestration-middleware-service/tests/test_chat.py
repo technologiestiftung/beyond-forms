@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from src.main import app
 from src.db import get_db
 from src.models import Conversations, ConversationStatusType
+from src.prompts import GREETING
 from src.services.conversation_service import ConversationService, get_conversation_service
 from beyondforms.auth import User as AuthUser, require_authenticated_user
 
@@ -59,6 +60,16 @@ def test_get_in_progress_conversation():
     res = conv_service.get_in_progress_conversation()
     assert res == mock_conv
     mock_session.query.assert_called_with(Conversations)
+
+
+@pytest.mark.parametrize("first_chat, greeting", [(True, GREETING), (False, None)])
+def test_chat_greeting_only_in_the_first_chat(mock_conv_service, first_chat, greeting):
+    mock_conv_service.is_first_chat.return_value = first_chat
+
+    response = client.get("/chat/greeting")
+
+    assert response.status_code == 200
+    assert response.json() == {"greeting": greeting}
 
 
 def test_handle_new_chat(mock_conv_service, mock_db):

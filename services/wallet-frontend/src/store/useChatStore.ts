@@ -35,6 +35,8 @@ export type ChatCardMessage = {
 
 export type ChatMessage = ChatTextMessage | ChatCardMessage;
 
+export const CHAT_GREETING_QUERY_KEY = ["chat-greeting"];
+
 type ReplyOutcome = {
 	succeeded: boolean;
 	/** Tool calls whose results came back without an error, such as a saved card answer. */
@@ -306,6 +308,13 @@ export const useChatStore = create<ChatState>()(
 						// the server rejects the call's transcript once the conversation is closed
 						await endCall?.();
 						await chatService.newChat();
+						// the greeting only opens the user's first chat
+						await queryClient.cancelQueries({
+							queryKey: CHAT_GREETING_QUERY_KEY,
+						});
+						void queryClient.invalidateQueries({
+							queryKey: CHAT_GREETING_QUERY_KEY,
+						});
 						set({ isLoading: false, error: null });
 					} catch (e) {
 						set({
