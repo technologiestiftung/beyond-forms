@@ -32,8 +32,7 @@ def write_profile_payload():
     with (
         patch("src.routes.user.write_profile_payload") as write,
         patch("src.routes.user.profile_tree", return_value={}),
-        patch("src.routes.user.evaluation_payload", return_value={}),
-        patch("src.routes.user.evaluate", return_value={}),
+        patch("src.routes.user.wizard_state", return_value={}),
     ):
         yield write
 
@@ -48,7 +47,9 @@ def _response(status_code, body=None):
 
 # The profile route calls the validation engine twice: /validate-fields before storing,
 # /validate-form after. Each failure must map to the same gateway error at either call.
-CALLS_BEFORE_FAILURE = pytest.mark.parametrize("calls_before", [[], [_response(200)]], ids=["precheck", "validate_form"])
+CALLS_BEFORE_FAILURE = pytest.mark.parametrize(
+    "calls_before", [[], [_response(200)]], ids=["precheck", "validate_form"]
+)
 
 
 @CALLS_BEFORE_FAILURE

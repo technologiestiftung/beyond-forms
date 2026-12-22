@@ -1,38 +1,22 @@
+import { AppRoutes } from "../../../constants/routes";
 import type { IncomeEntry } from "../../../schemas/profile.schema";
+import { nextPageInSection, type WizardState } from "../../../utils/wizard";
 
 export const END_PAGE = 8;
 
-const STEP_TO_PAGE_MAP: Record<string, number> = {
-	step_applicant_benefits_awaiting_decision: 1,
-	step_applicant_benefits_awaiting_decision_details: 1,
-	step_previous_benefits: 2,
-	step_previous_benefits_details: 2,
-	step_applicant_pension: 3,
-	step_applicant_employment: 4,
-	step_applicant_employment_details: 4,
-	step_applicant_income_other: 5,
-	step_applicant_expected_payments: 6,
-	step_applicant_expected_payments_details: 6,
-	step_applicant_bank_details: 7,
-};
-
 export interface WizardSaveResult {
-	data?: { wizard_evaluation?: { next_step?: string | null } | null };
+	data?: { wizard_evaluation?: WizardState | null };
 }
 
+/** The next page with an open field from `fallbackPage` on, or END_PAGE once the section is answered. */
 export const getNextPage = (
 	result: WizardSaveResult,
 	fallbackPage: number,
-): number => {
-	const nextStepId = result.data?.wizard_evaluation?.next_step;
-	if (!nextStepId) {
-		return fallbackPage;
-	}
-	if (nextStepId === "END") {
-		return END_PAGE;
-	}
-	return STEP_TO_PAGE_MAP[nextStepId] ?? fallbackPage;
-};
+): number =>
+	nextPageInSection(result.data?.wizard_evaluation, fallbackPage, {
+		route: AppRoutes.ApplicationIncomeAssetsQuestions,
+		lastPage: END_PAGE - 1,
+	}) ?? END_PAGE;
 
 export const parseAmount = (value: string) => Number(value.replace(",", "."));
 
@@ -164,3 +148,9 @@ export const storedEmploymentIncome = (
 	};
 };
 
+/** Country, check digits and account, as the validation engine checks them: a German IBAN has 22 characters.
+ * The check digits aren't verified, so a made-up IBAN passes too. */
+export const isValidIban = (iban: string) =>
+	iban.startsWith("DE")
+		? /^DE\d{20}$/.test(iban)
+		: /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban);

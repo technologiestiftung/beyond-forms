@@ -9,8 +9,6 @@ interface BankDetailsStepProps {
 	setAccountHolder: (val: string) => void;
 	iban: string;
 	setIban: (val: string) => void;
-	bic: string;
-	setBic: (val: string) => void;
 	fieldErrors: Record<string, string>;
 	setFieldErrors: React.Dispatch<React.SetStateAction<Record<string, string>>>;
 	onContinue: () => void;
@@ -23,8 +21,6 @@ export const BankDetailsStep: React.FC<BankDetailsStepProps> = ({
 	setAccountHolder,
 	iban,
 	setIban,
-	bic,
-	setBic,
 	fieldErrors,
 	setFieldErrors,
 	onContinue,
@@ -101,23 +97,6 @@ export const BankDetailsStep: React.FC<BankDetailsStepProps> = ({
 							{fieldErrors.iban}
 						</span>
 					)}
-				</div>
-
-				<div className="flex flex-col gap-1.5">
-					<label
-						htmlFor="bic"
-						className="text-xs font-extrabold text-slate-800"
-					>
-						{t("financial.questions.bic_label")}
-					</label>
-					<input
-						id="bic"
-						type="text"
-						value={bic}
-						onChange={(e) => setBic(e.target.value.toUpperCase())}
-						placeholder={t("financial.questions.bic_placeholder")}
-						className="p-3.5 bg-white border border-slate-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-primary-blue-500 focus:outline-none"
-					/>
 				</div>
 			</div>
 

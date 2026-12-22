@@ -205,7 +205,7 @@ test.describe("Questionnaire Subsections E2E & Accessibility Audits", () => {
 			.analyze();
 		expect(results.violations).toEqual([]);
 
-		// Click through the remaining pages: Page 6 -> 7 -> 8 -> redirect to household
+		// Click through the remaining pages: Page 6 -> 7 -> 8 -> the wizard goes on, with mocks to the overview
 		await page.getByTestId("next-button").click(); // Page 6 -> 7
 
 		// Page 7: size
@@ -216,9 +216,7 @@ test.describe("Questionnaire Subsections E2E & Accessibility Audits", () => {
 		await expect(page.locator("h1:has-text('beheizt')")).toBeVisible();
 		await page.getByTestId("next-button").click(); // Page 8 -> redirect
 
-		await expect(page).toHaveURL(
-			/\/dashboard\/application\/household\/questions$/,
-		);
+		await expect(page).toHaveURL(/\/dashboard\/application\/overview$/);
 	});
 
 	test("Income Form: should navigate multi-step wizard and have zero a11y errors", async ({
@@ -270,8 +268,7 @@ test.describe("Questionnaire Subsections E2E & Accessibility Audits", () => {
 		await expect(page.locator("h1:has-text('Bankverbindung')")).toBeVisible();
 		await page.locator("#account-holder").fill("Helmut Klar");
 		await page.locator("#bank-name").fill("Musterbank");
-		await page.locator("#iban").fill("DE12345678901234567890");
-		await page.locator("#bic").fill("TESTBIC1XXX");
+		await page.locator("#iban").fill("DE89370400440532013000");
 		await page.locator("#account-holder").blur();
 
 		// Run A11y Audits
@@ -281,7 +278,7 @@ test.describe("Questionnaire Subsections E2E & Accessibility Audits", () => {
 		expect(results.violations).toEqual([]);
 
 		// Save Page 7 and complete the form
-		await page.getByRole("button", { name: "Zurück zum Antrag" }).click();
+		await page.getByRole("button", { name: "Abschnitt abschließen" }).click();
 		await expect(page).toHaveURL(/\/dashboard\/application\/overview$/);
 	});
 

@@ -290,14 +290,20 @@ def test_validate_fields_with_identity_document_nationality_de_syncs_german_citi
     assert body["profile_sync"]["residence_status"] == "Citizen"
 
 
-def test_validate_fields_checks_iban_checksum_and_normalises_pension_number() -> None:
+def test_validate_fields_checks_the_iban_format_and_normalises_pension_number() -> None:
     response = client.post(
         "/validate-fields",
-        json={"fields": {"iban": "DE89370400440532013001", "pension_insurance_no": "52 171060 S 060"}},
+        json={"fields": {"iban": "DE89 3704 0044 0532 0130 001", "pension_insurance_no": "52 171060 S 060"}},
     )
 
     assert response.status_code == 422
     assert set(response.json()["validation_errors"]) == {"iban"}
+
+
+def test_validate_fields_takes_a_made_up_iban() -> None:
+    response = client.post("/validate-fields", json={"fields": {"iban": "de19 1919 1919 1029 3058 39"}})
+
+    assert response.json()["validated_fields"] == {"iban": "DE19191919191029305839"}
 
     response = client.post("/validate-fields", json={"fields": {"pension_insurance_no": "52 171060 S 060"}})
     assert response.json()["validated_fields"] == {"pension_insurance_no": "52171060S060"}

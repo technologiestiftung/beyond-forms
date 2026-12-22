@@ -127,6 +127,31 @@ describe("ApplicationAboutMeQuestions", () => {
 		});
 	});
 
+	it("asks only for the place of birth once the birth date is known", async () => {
+		const profile = vi.mocked(useProfile)();
+		vi.mocked(useProfile).mockReturnValue({
+			...profile,
+			profileData: {
+				...profile.profileData,
+				personalData: { dateOfBirth: "1950-01-01" },
+			} as Profile,
+		});
+
+		const { container } = render(
+			<MemoryRouter initialEntries={[{ pathname: "/", state: { page: 2 } }]}>
+				<ApplicationAboutMeQuestions />
+			</MemoryRouter>,
+		);
+
+		expect(
+			await screen.findByText("personal.questions.birth_place_title"),
+		).toBeInTheDocument();
+		expect(
+			screen.getByPlaceholderText("Geburtsort eingeben"),
+		).toBeInTheDocument();
+		expect(container.querySelector('input[type="date"]')).toBeNull();
+	});
+
 	it("navigates step-by-step through the first 4 pages", async () => {
 		const { container } = render(
 			<MemoryRouter>
@@ -267,10 +292,20 @@ describe("ApplicationAboutMeQuestions", () => {
 		).toBeInTheDocument();
 	});
 
-	it("goes to the next page when the next step belongs to another section", async () => {
+	it("skips pages whose fields are answered", async () => {
 		mockUpdateSection.mockResolvedValue({
 			success: true,
-			data: { wizard_evaluation: { next_step: "step_applicant_sublet" } },
+			data: {
+				wizard_evaluation: {
+					is_complete: false,
+					section: "personal_details",
+					fields: [],
+					missing_fields: [
+						"personal_details -> applicant -> legal_gender",
+						"housing -> number_of_rooms",
+					],
+				},
+			},
 		});
 		render(
 			<MemoryRouter>
@@ -280,9 +315,8 @@ describe("ApplicationAboutMeQuestions", () => {
 
 		fireEvent.click(screen.getByRole("button", { name: "Weiter" }));
 
-		expect(
-			await screen.findByText("Wann und wo bist Du geboren?"),
-		).toBeInTheDocument();
+		// birth date and place are answered, so the gender page comes next
+		expect(await screen.findByText("Welches Geschlecht?")).toBeInTheDocument();
 	});
 
 	it("navigates through the entire flow and redirects to overview on Page 9 completion", async () => {

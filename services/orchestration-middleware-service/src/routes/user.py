@@ -30,7 +30,7 @@ from src.services.user_service import (
 )
 from src.utils import get_google_id_token
 from src.services.form_context import profile_tree
-from src.services.wizard_rules import evaluate, evaluation_payload
+from src.chat_cards import wizard_state
 from src.tasks.cleanup import run_background_gcs_cleanup
 from src.gcs import get_gcs_client
 
@@ -82,9 +82,7 @@ def get_profile(
     user_data["associated_persons"] = [
         AssociatedPersonsCreate.model_validate(person).model_dump(mode="json") for person in db_user.associated_persons
     ]
-    user_data["income_entries"] = [
-        stored_money_row(IncomeEntriesCreate, row) for row in db_user.income_entries
-    ]
+    user_data["income_entries"] = [stored_money_row(IncomeEntriesCreate, row) for row in db_user.income_entries]
 
     return user_data
 
@@ -154,7 +152,7 @@ def update_user_profile(
             future_validate = executor.submit(
                 requests.post, validate_url, json=validation_engine_payload, params=params, headers=headers, timeout=10
             )
-            future_evaluate = executor.submit(evaluate, evaluation_payload(db_user))
+            future_evaluate = executor.submit(wizard_state, validation_engine_payload["form_content"])
 
             # Wait for validate-form (critical path validation)
             response = future_validate.result()

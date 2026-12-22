@@ -16,6 +16,8 @@ import { useAutoVerification } from "../../hooks/useAutoVerification";
 import { getMappedInformationSections } from "../../utils/profile";
 import { AppRoutes } from "../../constants/routes";
 import { QuestionnaireStatusList } from "../../components/Application/QuestionnaireStatusList";
+import { SecondaryButton } from "../../components/ui/SecondaryButton";
+import { continueWizard } from "../../utils/wizard";
 import { DownloadSuccessModal } from "../../components/Application/DownloadSuccessModal";
 import { PdfPreviewModal } from "../../components/Application/PdfPreviewModal";
 import { PageContainer } from "../../components/Layout/PageContainer";
@@ -375,6 +377,12 @@ export const ApplicationOverview: React.FC = () => {
 
 				<div className="flex flex-col gap-4 px-6 lg:px-0">
 					<QuestionnaireStatusList onCategoryClick={handleCategoryClick} />
+					<SecondaryButton
+						data-testid="continue-wizard-button"
+						onClick={() => void continueWizard(navigate, [])}
+					>
+						{t("overview.continue_wizard")}
+					</SecondaryButton>
 				</div>
 
 				<AutoVerifiedDocumentBanner

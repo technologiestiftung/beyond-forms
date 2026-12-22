@@ -37,7 +37,7 @@
 	},
 	"devDependencies": {
 		"@axe-core/playwright": "^4.14.0",
-		"@playwright/test": "^1.64.1",
+		"@playwright/test": "^1.66.1",
 		"@tailwindcss/vite": "^4.3.3",
 		"@technologiestiftung/eslint-config": "^0.4.1",
 		"@technologiestiftung/prettier-config": "^1.0.0",

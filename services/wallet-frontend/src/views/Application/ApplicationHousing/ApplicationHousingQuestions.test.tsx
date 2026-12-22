@@ -85,8 +85,14 @@ vi.mock("react-i18next", () => ({
 	}),
 }));
 
-const { mockNavigate } = vi.hoisted(() => ({
+const { mockNavigate, mockContinueWizard } = vi.hoisted(() => ({
 	mockNavigate: vi.fn(),
+	mockContinueWizard: vi.fn(),
+}));
+
+vi.mock("../../../utils/wizard", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../../../utils/wizard")>()),
+	continueWizard: mockContinueWizard,
 }));
 
 vi.mock("react-router-dom", async (importOriginal) => {
@@ -292,10 +298,12 @@ describe("ApplicationHousingQuestions - TDD & Clean UI Verification", () => {
 			});
 		});
 
-		// Should navigate to Household questions category
+		// The wizard goes on to the next open question
 		await waitFor(() => {
-			expect(mockNavigate).toHaveBeenCalledWith(
-				AppRoutes.ApplicationHouseholdQuestions,
+			expect(mockContinueWizard).toHaveBeenCalledWith(
+				mockNavigate,
+				[],
+				AppRoutes.ApplicationHousingQuestions,
 			);
 		});
 	});

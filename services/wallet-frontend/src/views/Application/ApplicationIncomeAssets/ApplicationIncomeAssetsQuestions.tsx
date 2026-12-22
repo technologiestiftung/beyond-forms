@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import { continueWizard, wizardLocationState } from "../../../utils/wizard";
 import { useTranslation } from "react-i18next";
 import { useProfile } from "../../../hooks/useProfile";
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
@@ -20,6 +21,7 @@ import {
 	hasInvalidAmount,
 	incomeRows,
 	isInvalidAmount,
+	isValidIban,
 	isWithoutEmployment,
 	parseAmount,
 	storedEmploymentIncome,
@@ -48,7 +50,16 @@ export const ApplicationIncomeAssetsQuestions: React.FC = () => {
 		useProfile();
 	const isInitializedRef = useRef(false);
 
-	const [currentPage, setCurrentPage] = useState<number>(1);
+	const { page: startPage, wizardDone = [] } = wizardLocationState(
+		location.state,
+	);
+	const [currentPage, setCurrentPage] = useState<number>(startPage ?? 1);
+	const finishSection = () =>
+		continueWizard(
+			navigate,
+			wizardDone,
+			AppRoutes.ApplicationIncomeAssetsQuestions,
+		);
 	const [saveSuccess, setSaveSuccess] = useState(false);
 	const [saveError, setSaveError] = useState<string | null>(null);
 	const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -212,6 +223,10 @@ export const ApplicationIncomeAssetsQuestions: React.FC = () => {
 
 		// eslint-disable-next-line complexity
 		const setBank = () => {
+			// the account is most likely the applicant's own
+			const ownName = [personal.firstName, personal.lastName]
+				.filter(Boolean)
+				.join(" ");
 			if (
 				extracted &&
 				(extracted.iban || extracted.account_holder || extracted.bank_name)
@@ -223,14 +238,14 @@ export const ApplicationIncomeAssetsQuestions: React.FC = () => {
 					String(
 						extracted.account_holder ||
 							financial.bankDetails?.accountHolder ||
-							"",
+							ownName,
 					),
 				);
 				setIban(String(extracted.iban || financial.bankDetails?.iban || ""));
 				setBic(String(extracted.bic || financial.bankDetails?.bic || ""));
 			} else if (financial.bankDetails) {
 				setBankName(financial.bankDetails.bankName || "");
-				setAccountHolder(financial.bankDetails.accountHolder || "");
+				setAccountHolder(financial.bankDetails.accountHolder || ownName);
 				setIban(financial.bankDetails.iban || "");
 				setBic(financial.bankDetails.bic || "");
 			} else {
@@ -238,7 +253,7 @@ export const ApplicationIncomeAssetsQuestions: React.FC = () => {
 					(profileData as unknown as { banking?: Record<string, string> })
 						?.banking ?? {};
 				setBankName(banking.bankName || "");
-				setAccountHolder(banking.accountHolder || "");
+				setAccountHolder(banking.accountHolder || ownName);
 				setIban(banking.iban || "");
 				setBic(banking.bic || "");
 			}
@@ -296,7 +311,7 @@ export const ApplicationIncomeAssetsQuestions: React.FC = () => {
 		setTimeout(() => setSaveSuccess(false), 800);
 		const next = getNextPage(result, fallbackPage);
 		if (next === END_PAGE) {
-			navigate(AppRoutes.ApplicationOverview);
+			void finishSection();
 		} else {
 			setCurrentPage(next);
 		}
@@ -471,10 +486,7 @@ export const ApplicationIncomeAssetsQuestions: React.FC = () => {
 	const saveBankDetails = async () => {
 		clearErrors();
 		const normalizedIban = iban.replace(/\s+/g, "").toUpperCase();
-		if (
-			normalizedIban &&
-			!/^[A-Z]{2}[0-9]{2}[A-Z0-9]{12,30}$/i.test(normalizedIban)
-		) {
+		if (normalizedIban && !isValidIban(normalizedIban)) {
 			setFieldErrors({
 				iban: t("financial.errors.bank_iban_invalid"),
 			});
@@ -496,7 +508,7 @@ export const ApplicationIncomeAssetsQuestions: React.FC = () => {
 				},
 			});
 			if (result.success) {
-				navigate(AppRoutes.ApplicationOverview);
+				void finishSection();
 			} else {
 				handleValidationErrors(result.validationErrors);
 				setSaveError(result.message || t("profile:errors.save_failed"));
@@ -681,8 +693,6 @@ export const ApplicationIncomeAssetsQuestions: React.FC = () => {
 						setBankName={setBankName}
 						iban={iban}
 						setIban={setIban}
-						bic={bic}
-						setBic={setBic}
 						fieldErrors={fieldErrors}
 						setFieldErrors={setFieldErrors}
 						onContinue={saveBankDetails}

@@ -15,6 +15,8 @@ import enChat from "./locales/en/chat.json";
 import deChat from "./locales/de/chat.json";
 import enApplication from "./locales/en/application.json";
 import deApplication from "./locales/de/application.json";
+import enForm from "./locales/en/form.json";
+import deForm from "./locales/de/form.json";
 import { DEFAULT_LOCALE } from "./constants/locale";
 
 const getInitialLanguage = () => {
@@ -39,6 +41,7 @@ i18n.use(initReactI18next).init({
 		"common",
 		"chat",
 		"application",
+		"form",
 	],
 	defaultNS: "translation",
 	resources: {
@@ -50,6 +53,7 @@ i18n.use(initReactI18next).init({
 			common: enCommon,
 			chat: enChat,
 			application: enApplication,
+			form: enForm,
 		},
 		de: {
 			translation: deEligibility,
@@ -59,6 +63,7 @@ i18n.use(initReactI18next).init({
 			common: deCommon,
 			chat: deChat,
 			application: deApplication,
+			form: deForm,
 		},
 	},
 	lng: getInitialLanguage(),

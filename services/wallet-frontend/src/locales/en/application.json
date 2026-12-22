@@ -7,6 +7,7 @@
 		}
 	},
 	"overview": {
+		"continue_wizard": "Fill in missing details",
 		"main_title": "Basic Income Application",
 		"document_auto_verified_banner": "Your application was updated based on your document \"{{documentName}}\".",
 		"generate_notice_title": "Your application is almost ready! You can download it at any time.",
@@ -270,6 +271,8 @@
 		"questions": {
 			"name_title": "What is your full name?",
 			"birth_title": "When and where were you born?",
+			"birth_place_title": "Where were you born?",
+			"birth_date_title": "When were you born?",
 			"gender_title": "Which gender do you want to specify?",
 			"address_title": "What is your current residential address?",
 			"no_fixed_address_label": "I currently do not have a fixed address",
@@ -278,9 +281,9 @@
 			"citizenship_title": "Which applies to you?",
 			"support_title": "Do you have a guardian or custodian?",
 			"displaced_title": "Are you displaced from your country?",
-			"insurance_title": "Do you have any of these insurances?",
+			"insurance_title": "Which of these insurances do you have?",
 			"social_benefits_title": "Are you currently waiting for approval for social assistance benefits?",
-			"insurance_subtitle": "Please select which insurances you have, so we can verify how they are taken into account for your application."
+			"insurance_subtitle": "You can select more than one. We check how they count for your application."
 		},
 		"placeholders": {
 			"first_name": "Enter first name",
@@ -425,7 +428,7 @@
 			"iban_placeholder": "e.g. DE89 3704 0044 ...",
 			"bic_label": "BIC",
 			"bic_placeholder": "e.g. WELADED1BER",
-			"submit_cta": "Back to Application"
+			"submit_cta": "Finish section"
 		},
 		"options": {
 			"yes": "Yes",

@@ -21,6 +21,13 @@ import {
 } from "../../utils/transform";
 import { authenticatedFetch } from "../../utils/apiClient";
 
+type FieldError = { field_path: string; message: string };
+
+/** The validation engine's errors, which come as a list or keyed by field. */
+const fieldErrors = (
+	raw: FieldError[] | Record<string, FieldError[]>,
+): FieldError[] => (Array.isArray(raw) ? raw : Object.values(raw).flat());
+
 /**
  * Production implementation of ProfileService calling real backend APIs.
  */
@@ -95,10 +102,7 @@ export class HttpProfileService implements IProfileService {
 				try {
 					const errorData = await response.json();
 					if (errorData.validation_errors) {
-						const rawErrors = errorData.validation_errors as Array<{
-							field_path: string;
-							message: string;
-						}>;
+						const rawErrors = fieldErrors(errorData.validation_errors);
 						const errorMessages = rawErrors
 							.map((err) => {
 								return `${err.field_path}: ${err.message}`;
@@ -145,10 +149,7 @@ export class HttpProfileService implements IProfileService {
 				try {
 					const errorData = await response.json();
 					if (errorData.validation_errors) {
-						const rawErrors = errorData.validation_errors as Array<{
-							field_path: string;
-							message: string;
-						}>;
+						const rawErrors = fieldErrors(errorData.validation_errors);
 						const errorMessages = rawErrors
 							.map((err) => `${err.field_path}: ${err.message}`)
 							.join(", ");

@@ -20,24 +20,20 @@ from vertexai import rag
 
 from src.agent.application_state import refresh_state
 from src.agent.deps import KlaroDeps
-from src.chat_cards import MAX_TEXT_LENGTH, build_card_view, card_step, validate_card_answer
+from src.chat_cards import MAX_TEXT_LENGTH, build_card_view, card_step, validate_card_answer, write_card_answer
 from src.models import (
     AssetEntriesCreate,
     AssociatedPersons,
     AssociatedPersonsCreate,
     AssociatedPersonsUpdate,
-    AssociationType,
     BenefitClaimEntriesCreate,
     ExpenseEntriesCreate,
     IncomeEntriesCreate,
-    MaritalStatusType,
-    Users as DbUser,
     UsersPublicWithRelations,
     UsersUpdate,
 )
 from src.services.form_context import PARTNER_TYPES
 from src.services.user_service import (
-    RELATION_KEYS,
     ProfileWriteError,
     ValidationEngineUnavailable,
     apply_profile_key,
@@ -384,18 +380,7 @@ def _save_card_answer(ctx: RunContext[KlaroDeps], card: CardRequest, values: Opt
     result = {"card_id": ",".join(card.fields), "saved": values}
 
     def write() -> None:
-        if about_someone_else:
-            fields = payload.model_dump(exclude_unset=True)
-            check_profile_values({}, [fields])
-            row = _card_person(user_row, card.person)
-            for key, value in fields.items():
-                setattr(row, key, value)
-        else:
-            check_profile_values(
-                payload.model_dump(exclude_unset=True, exclude=RELATION_KEYS),
-                [p.model_dump(exclude_unset=True) for p in payload.associated_persons or []],
-            )
-            write_profile_payload(ctx.deps.db, user_row, payload)
+        write_card_answer(ctx.deps.db, user_row, card.person, payload)
         # the card's result commits with the answer, so a reply that fails after it can't leave the card open
         if ctx.deps.add_messages is not None:
             ctx.deps.add_messages(
@@ -426,29 +411,3 @@ def _unknown_fields(args: dict, model: type[BaseModel]) -> Optional[dict]:
     """Validation drops keys the model doesn't know, so a misspelt field would report success without a write."""
     unknown = sorted(set(args) - set(model.model_fields))
     return {"error": f"Unknown fields: {', '.join(unknown)}"} if unknown else None
-
-
-PARTNER_BY_MARITAL_STATUS = {
-    MaritalStatusType.MARRIED: AssociationType.SPOUSE,
-    MaritalStatusType.REGISTERED_CIVIL_PARTNERSHIP: AssociationType.REGISTERED_PARTNER,
-    MaritalStatusType.COHABITING: AssociationType.COHABITING_PARTNER,
-}
-
-
-def _card_person(user_row: DbUser, person: str) -> AssociatedPersons:
-    """The person a card is about: a stored person by id, or the partner, added from the marital status
-    while nobody has entered them yet."""
-    people = sorted(user_row.associated_persons, key=lambda p: p.sort_order or 0)
-    if person != "partner":
-        stored = next((p for p in people if str(p.id) == person), None)
-        if stored is None:
-            raise ProfileWriteError(f"no stored person with id {person}")
-        return stored
-    partner = next((p for p in people if p.association_type in PARTNER_TYPES), None)
-    if partner is None:
-        association_type = PARTNER_BY_MARITAL_STATUS.get(user_row.marital_status)
-        if association_type is None:
-            raise ProfileWriteError("the user has no spouse or partner; their marital status comes first")
-        partner = AssociatedPersons(association_type=association_type, sort_order=len(people))
-        user_row.associated_persons.append(partner)
-    return partner

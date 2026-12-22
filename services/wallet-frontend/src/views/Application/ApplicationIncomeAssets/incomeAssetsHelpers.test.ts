@@ -4,6 +4,7 @@ import {
 	PENSION_INCOME_TYPES,
 	employmentRows,
 	incomeRows,
+	isValidIban,
 	storedEmploymentIncome,
 	storedIncomeAmounts,
 	storedIncomeOptions,
@@ -94,5 +95,16 @@ describe("employment income", () => {
 			employmentRows("unemployed", "500").map((r) => r.monthlyAmount),
 		).toEqual([0, 0]);
 		expect(employmentRows("", "")).toEqual([]);
+	});
+});
+
+describe("isValidIban", () => {
+	it("accepts a made-up IBAN of the right length", () => {
+		expect(isValidIban("DE19191919191029305839")).toBe(true);
+	});
+
+	it("rejects a German IBAN without its 22 characters", () => {
+		expect(isValidIban("DE191919191910293058391")).toBe(false);
+		expect(isValidIban("DE1919191919102930583")).toBe(false);
 	});
 });

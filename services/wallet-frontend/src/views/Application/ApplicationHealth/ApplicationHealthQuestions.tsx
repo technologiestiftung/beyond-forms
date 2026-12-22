@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { continueWizard, wizardLocationState } from "../../../utils/wizard";
 import { useTranslation } from "react-i18next";
 import { useProfile } from "../../../hooks/useProfile";
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
@@ -118,7 +119,13 @@ export const ApplicationHealthQuestions: React.FC = () => {
 		useProfile();
 	const isInitializedRef = useRef(false);
 
-	const [currentPage, setCurrentPage] = useState<number>(1);
+	const location = useLocation();
+	const { page: startPage, wizardDone = [] } = wizardLocationState(
+		location.state,
+	);
+	const [currentPage, setCurrentPage] = useState<number>(startPage ?? 1);
+	const finishSection = () =>
+		continueWizard(navigate, wizardDone, AppRoutes.ApplicationHealthQuestions);
 	const [saveSuccess, setSaveSuccess] = useState(false);
 	const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -264,7 +271,7 @@ export const ApplicationHealthQuestions: React.FC = () => {
 		const ok = await saveCurrentPageData();
 		if (ok) {
 			if (next === -1) {
-				navigate(AppRoutes.ApplicationOverview);
+				void finishSection();
 			} else {
 				setCurrentPage(next);
 			}

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 declare const Buffer: any;
-import { getMockProfileStorageKey } from "../src/utils/profile";
+import { getMockProfileStorageKey } from "../src/utils/mockProfileStorage";
 import { isRemoteEnvironment } from "./helpers/auth";
 
 async function navigateAndBypassTutorial(page: Page, targetUrl: string) {

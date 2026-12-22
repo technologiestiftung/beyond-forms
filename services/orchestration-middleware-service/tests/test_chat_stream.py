@@ -106,7 +106,10 @@ def validation_engine():
 @pytest.fixture(autouse=True)
 def profile_values():
     """The validation engine's check of the values a write sends; accepts them unless a test says otherwise."""
-    with patch("src.agent.tools.check_profile_values") as check:
+    with (
+        patch("src.agent.tools.check_profile_values") as check,
+        patch("src.chat_cards.check_profile_values", new=check),
+    ):
         yield check
 
 
@@ -621,7 +624,7 @@ def test_chat_stream_saves_the_users_message_after_adjacent_requests(history, mo
     assert not _parts(saved, ToolCallPart)
 
 
-@patch("src.agent.tools.write_profile_payload", wraps=write_profile_payload)
+@patch("src.chat_cards.write_profile_payload", wraps=write_profile_payload)
 def test_chat_stream_saves_a_card_answer_and_continues(mock_write, model, conv_service, profile_row, validation_engine):
     conv_service.load_model_messages.return_value = _open_card(_card())
     validation_engine.return_value = _section("marital_status")

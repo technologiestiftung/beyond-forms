@@ -33,6 +33,13 @@ import {
 } from "../../../utils/profile";
 import { authenticatedFetch } from "../../../utils/apiClient";
 import { env } from "../../../config/env.config";
+import {
+	continueWizard,
+	nextPageInSection,
+	wizardLocationState,
+} from "../../../utils/wizard";
+
+const LAST_PAGE = 6;
 
 const GERMAN_COUNTRY_NAMES: Record<string, string> = {
 	DE: "Deutschland",
@@ -290,6 +297,17 @@ const Page1Name: React.FC<Page1NameProps> = ({
 	</div>
 );
 
+/** What `now` was when it first stopped being null: what the profile held when a page opened. */
+const useAnsweredOnEntry = <T,>(now: T | null): T | null => {
+	const [onEntry, setOnEntry] = useState<T | null>(null);
+	if (now !== null && onEntry === null) {
+		setOnEntry(now);
+	} else if (now === null && onEntry !== null) {
+		setOnEntry(null);
+	}
+	return onEntry;
+};
+
 interface Page2BirthProps {
 	dateOfBirth: string;
 	setDateOfBirth: (val: string) => void;
@@ -298,6 +316,8 @@ interface Page2BirthProps {
 	fieldErrors: Record<string, string>;
 	setFieldErrors: React.Dispatch<React.SetStateAction<Record<string, string>>>;
 	savePage2: () => void;
+	/** Which of the two the profile held when the page opened: then only the other is asked. */
+	answered: { dob: boolean; place: boolean } | null;
 	t: (key: string, options?: Record<string, unknown>) => string;
 }
 
@@ -309,81 +329,96 @@ const Page2Birth: React.FC<Page2BirthProps> = ({
 	fieldErrors,
 	setFieldErrors,
 	savePage2,
+	answered,
 	t,
-}) => (
-	<div className="flex flex-col gap-5 text-left">
-		<h1 className="text-2xl font-extrabold text-slate-900 tracking-tight leading-tight lg:text-[2rem] lg:leading-10">
-			{t("personal.questions.birth_title")}
-		</h1>
+}) => {
+	const askDob = !answered?.dob || answered.place;
+	const askPlace = !answered?.place || answered.dob;
+	let title = "personal.questions.birth_title";
+	if (!askDob) {
+		title = "personal.questions.birth_place_title";
+	} else if (!askPlace) {
+		title = "personal.questions.birth_date_title";
+	}
+	return (
+		<div className="flex flex-col gap-5 text-left">
+			<h1 className="text-2xl font-extrabold text-slate-900 tracking-tight leading-tight lg:text-[2rem] lg:leading-10">
+				{t(title)}
+			</h1>
 
-		<div className="flex flex-col gap-4">
-			<div className="flex flex-col gap-1.5">
-				<div
-					className={`flex items-center gap-3 bg-white p-4 rounded-2xl border ${fieldErrors.dateOfBirth ? "border-rose-500 bg-rose-50/10" : "border-slate-200"} shadow-sm`}
-				>
-					<Calendar className="text-brand-grey w-5 h-5 shrink-0" />
-					<input
-						type="date"
-						value={dateOfBirth}
-						onChange={(e) => {
-							setDateOfBirth(e.target.value);
-							if (fieldErrors.dateOfBirth) {
-								setFieldErrors((prev) => {
-									const copy = { ...prev };
-									delete copy.dateOfBirth;
-									return copy;
-								});
-							}
-						}}
-						className="w-full text-base font-semibold text-slate-800 outline-none"
-					/>
-				</div>
-				{fieldErrors.dateOfBirth && (
-					<p className="text-xs font-semibold text-rose-600 px-1">
-						{fieldErrors.dateOfBirth}
-					</p>
+			<div className="flex flex-col gap-4">
+				{askDob && (
+					<div className="flex flex-col gap-1.5">
+						<div
+							className={`flex items-center gap-3 bg-white p-4 rounded-2xl border ${fieldErrors.dateOfBirth ? "border-rose-500 bg-rose-50/10" : "border-slate-200"} shadow-sm`}
+						>
+							<Calendar className="text-brand-grey w-5 h-5 shrink-0" />
+							<input
+								type="date"
+								value={dateOfBirth}
+								onChange={(e) => {
+									setDateOfBirth(e.target.value);
+									if (fieldErrors.dateOfBirth) {
+										setFieldErrors((prev) => {
+											const copy = { ...prev };
+											delete copy.dateOfBirth;
+											return copy;
+										});
+									}
+								}}
+								className="w-full text-base font-semibold text-slate-800 outline-none"
+							/>
+						</div>
+						{fieldErrors.dateOfBirth && (
+							<p className="text-xs font-semibold text-rose-600 px-1">
+								{fieldErrors.dateOfBirth}
+							</p>
+						)}
+					</div>
+				)}
+
+				{askPlace && (
+					<div className="flex flex-col gap-1.5">
+						<div
+							className={`flex items-center gap-3 bg-white p-4 rounded-2xl border ${fieldErrors.placeOfBirth ? "border-rose-500 bg-rose-50/10" : "border-slate-200"} shadow-sm focus-within:border-primary-blue-300`}
+						>
+							<MapPin className="text-brand-grey w-5 h-5 shrink-0" />
+							<input
+								type="text"
+								placeholder={t("personal.placeholders.birth_place")}
+								value={placeOfBirth}
+								onChange={(e) => {
+									setPlaceOfBirth(e.target.value);
+									if (fieldErrors.placeOfBirth) {
+										setFieldErrors((prev) => {
+											const copy = { ...prev };
+											delete copy.placeOfBirth;
+											return copy;
+										});
+									}
+								}}
+								className="w-full text-base font-semibold text-slate-800 placeholder:text-brand-grey outline-none"
+							/>
+						</div>
+						{fieldErrors.placeOfBirth && (
+							<p className="text-xs font-semibold text-rose-600 px-1">
+								{fieldErrors.placeOfBirth}
+							</p>
+						)}
+					</div>
 				)}
 			</div>
 
-			<div className="flex flex-col gap-1.5">
-				<div
-					className={`flex items-center gap-3 bg-white p-4 rounded-2xl border ${fieldErrors.placeOfBirth ? "border-rose-500 bg-rose-50/10" : "border-slate-200"} shadow-sm focus-within:border-primary-blue-300`}
-				>
-					<MapPin className="text-brand-grey w-5 h-5 shrink-0" />
-					<input
-						type="text"
-						placeholder={t("personal.placeholders.birth_place")}
-						value={placeOfBirth}
-						onChange={(e) => {
-							setPlaceOfBirth(e.target.value);
-							if (fieldErrors.placeOfBirth) {
-								setFieldErrors((prev) => {
-									const copy = { ...prev };
-									delete copy.placeOfBirth;
-									return copy;
-								});
-							}
-						}}
-						className="w-full text-base font-semibold text-slate-800 placeholder:text-brand-grey outline-none"
-					/>
-				</div>
-				{fieldErrors.placeOfBirth && (
-					<p className="text-xs font-semibold text-rose-600 px-1">
-						{fieldErrors.placeOfBirth}
-					</p>
-				)}
-			</div>
+			<PrimaryButton
+				className="lg:flex lg:w-fit lg:min-w-44 lg:ml-auto"
+				type="button"
+				onClick={savePage2}
+			>
+				{t("common:next")}
+			</PrimaryButton>
 		</div>
-
-		<PrimaryButton
-			className="lg:flex lg:w-fit lg:min-w-44 lg:ml-auto"
-			type="button"
-			onClick={savePage2}
-		>
-			{t("common:next")}
-		</PrimaryButton>
-	</div>
-);
+	);
+};
 
 interface Page3GenderProps {
 	t: (key: string) => string;
@@ -749,7 +784,20 @@ export const ApplicationAboutMeQuestions: React.FC = () => {
 	const isInitializedRef = useRef(false);
 	const prevProfileDataRef = useRef<Profile | null>(null);
 
-	const [currentPage, setCurrentPage] = useState<number>(1);
+	const { page: startPage, wizardDone = [] } = wizardLocationState(
+		location.state,
+	);
+	const [currentPage, setCurrentPage] = useState<number>(startPage ?? 1);
+	const birthAnswered = useAnsweredOnEntry(
+		currentPage === 2 && profileData
+			? {
+					dob: Boolean(profileData.personalData?.dateOfBirth),
+					place: Boolean(profileData.personalData?.placeOfBirth),
+				}
+			: null,
+	);
+	const finishSection = () =>
+		continueWizard(navigate, wizardDone, AppRoutes.ApplicationAboutMeQuestions);
 	const [saveSuccess, setSaveSuccess] = useState(false);
 	const [saveError, setSaveError] = useState<string | null>(null);
 	const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -1196,26 +1244,21 @@ export const ApplicationAboutMeQuestions: React.FC = () => {
 		}
 	}, [saveError, fieldErrors]);
 
-	const getNextPage = (
-		result: ProfileResponse,
-		fallbackPage: number,
-	): number => {
-		const nextStepId = result.data?.wizard_evaluation?.next_step;
-		if (!nextStepId) {
-			return fallbackPage;
+	/** The next page with an open field from `fallbackPage` on; past the last one, the wizard goes on. */
+	const goToNextPage = (result: ProfileResponse, fallbackPage: number) => {
+		const next = nextPageInSection(
+			result.data?.wizard_evaluation,
+			fallbackPage,
+			{
+				route: AppRoutes.ApplicationAboutMeQuestions,
+				lastPage: LAST_PAGE,
+			},
+		);
+		if (next === null) {
+			void finishSection();
+		} else {
+			setCurrentPage(next);
 		}
-
-		const STEP_TO_PAGE_MAP: Record<string, number> = {
-			step_applicant_name: 1,
-			step_applicant_dob: 2,
-			step_applicant_place_of_birth: 2,
-			step_applicant_gender: 3,
-			step_applicant_address: 4,
-			step_applicant_last_resided_address: 5,
-			step_applicant_nationality: 6,
-		};
-
-		return STEP_TO_PAGE_MAP[nextStepId] ?? fallbackPage;
 	};
 
 	const savePage1 = async () => {
@@ -1227,7 +1270,7 @@ export const ApplicationAboutMeQuestions: React.FC = () => {
 			});
 			if (result.success) {
 				triggerSuccess();
-				setCurrentPage(getNextPage(result, 2));
+				goToNextPage(result, 2);
 			} else {
 				handleValidationErrors(result.validationErrors);
 				setSaveError(result.message || t("errors.save_failed"));
@@ -1246,7 +1289,7 @@ export const ApplicationAboutMeQuestions: React.FC = () => {
 			});
 			if (result.success) {
 				triggerSuccess();
-				setCurrentPage(getNextPage(result, 3));
+				goToNextPage(result, 3);
 			} else {
 				handleValidationErrors(result.validationErrors);
 				setSaveError(result.message || t("errors.save_failed"));
@@ -1276,7 +1319,7 @@ export const ApplicationAboutMeQuestions: React.FC = () => {
 			});
 			if (result.success) {
 				triggerSuccess();
-				setCurrentPage(getNextPage(result, 4));
+				goToNextPage(result, 4);
 			} else {
 				handleValidationErrors(result.validationErrors);
 				setSaveError(result.message || t("errors.save_failed"));
@@ -1311,7 +1354,7 @@ export const ApplicationAboutMeQuestions: React.FC = () => {
 			});
 			if (result.success) {
 				triggerSuccess();
-				setCurrentPage(getNextPage(result, noFixedAddress ? 5 : 6));
+				goToNextPage(result, noFixedAddress ? 5 : 6);
 			} else {
 				handleValidationErrors(result.validationErrors);
 				setSaveError(result.message || t("errors.save_failed"));
@@ -1334,7 +1377,7 @@ export const ApplicationAboutMeQuestions: React.FC = () => {
 			});
 			if (result.success) {
 				triggerSuccess();
-				setCurrentPage(getNextPage(result, 6));
+				goToNextPage(result, 6);
 			} else {
 				handleValidationErrors(result.validationErrors);
 				setSaveError(result.message || t("errors.save_failed"));
@@ -1396,7 +1439,7 @@ export const ApplicationAboutMeQuestions: React.FC = () => {
 				if (unverifiedIdCard) {
 					await autoVerifyIdCard(unverifiedIdCard);
 				}
-				navigate(AppRoutes.ApplicationOverview);
+				void finishSection();
 			} else {
 				setSaveError(result.message || t("errors.save_failed"));
 			}
@@ -1546,6 +1589,7 @@ export const ApplicationAboutMeQuestions: React.FC = () => {
 						fieldErrors={fieldErrors}
 						setFieldErrors={setFieldErrors}
 						savePage2={savePage2}
+						answered={birthAnswered}
 						t={t}
 					/>
 				)}

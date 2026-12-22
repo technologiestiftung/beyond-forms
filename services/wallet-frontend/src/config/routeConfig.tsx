@@ -164,6 +164,11 @@ const ApplicationHealthQuestions = lazyWithRetry(() =>
 		default: m.ApplicationHealthQuestions,
 	})),
 );
+const ApplicationFormSection = lazyWithRetry(() =>
+	import("../views/Application/ApplicationFormSection").then((m) => ({
+		default: m.ApplicationFormSection,
+	})),
+);
 const ApplicationUploadOptions = lazyWithRetry(() =>
 	import("../views/Application/ApplicationUploadOptions").then((m) => ({
 		default: m.ApplicationUploadOptions,
@@ -402,6 +407,15 @@ export const routeConfig: RouteDescriptor[] = [
 	{
 		path: AppRoutes.ApplicationHealthQuestions,
 		component: ApplicationHealthQuestions,
+		metadata: {
+			showNav: true,
+			layout: "dashboard",
+			requiresAuth: true,
+		},
+	},
+	{
+		path: AppRoutes.ApplicationFormSection,
+		component: ApplicationFormSection,
 		metadata: {
 			showNav: true,
 			layout: "dashboard",

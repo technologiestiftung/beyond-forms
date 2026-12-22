@@ -1,6 +1,7 @@
 /* eslint-disable complexity */
 import React, { useEffect, useState, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { continueWizard, wizardLocationState } from "../../../utils/wizard";
 import { useTranslation } from "react-i18next";
 import { useProfile } from "../../../hooks/useProfile";
 import {
@@ -50,6 +51,16 @@ const getDisplacedOption = (
 	return "";
 };
 
+// the values the profile columns take; "None" is the "not insured" option
+const SOCIAL_SECURITY_TYPES = ["Pension Insurance", "Long-term Care Insurance"];
+const HEALTH_INSURANCE_STATUSES = [
+	"Compulsory Insurance",
+	"Voluntary Insurance",
+	"Family Insurance",
+	"Private Insurance",
+	"Care by Health Funds under § 264 SGB V",
+];
+
 export const ApplicationHouseholdQuestions: React.FC = () => {
 	const { t } = useTranslation(["application", "profile", "common"]);
 	const navigate = useNavigate();
@@ -58,7 +69,17 @@ export const ApplicationHouseholdQuestions: React.FC = () => {
 	const isInitializedRef = useRef(false);
 	const prevProfileDataRef = useRef<Profile | null>(null);
 
-	const [currentPage, setCurrentPage] = useState<number>(1);
+	const location = useLocation();
+	const { page: startPage, wizardDone = [] } = wizardLocationState(
+		location.state,
+	);
+	const [currentPage, setCurrentPage] = useState<number>(startPage ?? 1);
+	const finishSection = () =>
+		continueWizard(
+			navigate,
+			wizardDone,
+			AppRoutes.ApplicationHouseholdQuestions,
+		);
 	const [saveSuccess, setSaveSuccess] = useState(false);
 	const [saveError, setSaveError] = useState<string | null>(null);
 	const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -474,7 +495,7 @@ export const ApplicationHouseholdQuestions: React.FC = () => {
 				data: { ...payload, validateEntireForm: false },
 			});
 			if (result.success) {
-				navigate(AppRoutes.ApplicationOverview);
+				void finishSection();
 			} else {
 				handleValidationErrors(result.validationErrors);
 				setSaveError(result.message || t("profile:errors.save_failed"));
@@ -724,6 +745,7 @@ export const ApplicationHouseholdQuestions: React.FC = () => {
 							<OptionCard
 								testIdPrefix="household-option"
 								id="social"
+								type="checkbox"
 								title={t("personal.options.social")}
 								selected={checkSocial}
 								onClick={() => {
@@ -748,15 +770,11 @@ export const ApplicationHouseholdQuestions: React.FC = () => {
 												<option value="">
 													{t("personal.dropdowns.select_insurance")}
 												</option>
-												<option value="Statutory">
-													{t("personal.options.insurance_statutory")}
-												</option>
-												<option value="Private">
-													{t("personal.options.insurance_private")}
-												</option>
-												<option value="Other">
-													{t("personal.options.insurance_other")}
-												</option>
+												{SOCIAL_SECURITY_TYPES.map((value) => (
+													<option key={value} value={value}>
+														{t(`form:options.social_security_type.${value}`)}
+													</option>
+												))}
 											</select>
 										</div>
 									</div>
@@ -766,6 +784,7 @@ export const ApplicationHouseholdQuestions: React.FC = () => {
 							<OptionCard
 								testIdPrefix="household-option"
 								id="health"
+								type="checkbox"
 								title={t("personal.options.health")}
 								selected={checkHealth}
 								onClick={() => {
@@ -792,24 +811,11 @@ export const ApplicationHouseholdQuestions: React.FC = () => {
 												<option value="">
 													{t("personal.dropdowns.select_status")}
 												</option>
-												<option value="Family">
-													{t("personal.options.status_family")}
-												</option>
-												<option value="Student">
-													{t("personal.options.status_student")}
-												</option>
-												<option value="Pensioner">
-													{t("personal.options.status_pensioner")}
-												</option>
-												<option value="Employee">
-													{t("personal.options.status_employee")}
-												</option>
-												<option value="Voluntary">
-													{t("personal.options.status_voluntary")}
-												</option>
-												<option value="Other">
-													{t("personal.options.status_other")}
-												</option>
+												{HEALTH_INSURANCE_STATUSES.map((value) => (
+													<option key={value} value={value}>
+														{t(`form:options.health_insurance_status.${value}`)}
+													</option>
+												))}
 											</select>
 										</div>
 									</div>
@@ -819,6 +825,7 @@ export const ApplicationHouseholdQuestions: React.FC = () => {
 							<OptionCard
 								testIdPrefix="household-option"
 								id="none"
+								type="checkbox"
 								title={t("personal.options.not_insured")}
 								selected={checkNone}
 								onClick={() => {

@@ -64,7 +64,7 @@ const MOCK_TRANSLATIONS: Record<string, string> = {
 	"financial.options.emp_unemployed": "Arbeitslos",
 	"financial.options.other_none": "Nein, keine weiteren Einkünfte",
 	"financial.intro.continue": "Weiter",
-	"financial.questions.submit_cta": "Zurück zum Antrag",
+	"financial.questions.submit_cta": "Abschnitt abschließen",
 	"financial.errors.pension_amount_invalid": "Ungültiger Rentenbetrag",
 	"financial.errors.employment_amount_invalid": "Ungültiger Verdienstbetrag",
 	"financial.errors.other_income_amount_invalid": "Ungültiger Einnahmenbetrag",
@@ -345,14 +345,10 @@ describe("ApplicationIncomeAssetsQuestions", () => {
 			target: { value: "Sparkasse" },
 		});
 		fireEvent.change(screen.getByPlaceholderText("z.B. DE89 3704 0044 ..."), {
-			target: { value: "DE89 3704 0044 1234 5678 90" },
+			target: { value: "DE89 3704 0044 0532 0130 00" },
 		});
-		fireEvent.change(screen.getByPlaceholderText("z.B. WELADED1BER"), {
-			target: { value: "WELADED1BER" },
-		});
-
-		// Click Zurück zum Antrag (sum of pension 650 + employment 0 + other 0 = 650)
-		fireEvent.click(screen.getByRole("button", { name: "Zurück zum Antrag" }));
+		// Click Abschnitt abschließen (sum of pension 650 + employment 0 + other 0 = 650)
+		fireEvent.click(screen.getByRole("button", { name: "Abschnitt abschließen" }));
 		await waitFor(() => {
 			expect(mockUpdateSection).toHaveBeenCalledWith({
 				section: "financial",
@@ -360,8 +356,8 @@ describe("ApplicationIncomeAssetsQuestions", () => {
 					bankDetails: {
 						accountHolder: "Helmut Klar",
 						bankName: "Sparkasse",
-						iban: "DE89370400441234567890",
-						bic: "WELADED1BER",
+						iban: "DE89370400440532013000",
+						bic: null,
 					},
 					validateEntireForm: false,
 				},
@@ -376,12 +372,18 @@ describe("ApplicationIncomeAssetsQuestions", () => {
 		});
 	});
 
-	it("should dynamically route to next page based on rules evaluation next_step", async () => {
+	it("skips to the next page with an open field of the form", async () => {
 		mockUpdateSection.mockResolvedValue({
 			success: true,
 			data: {
 				wizard_evaluation: {
-					next_step: "step_applicant_expected_payments",
+					is_complete: false,
+					section: "income",
+					fields: [],
+					missing_fields: [
+						"income -> applicant -> are_one_time_payments_expected",
+						"assets -> has_savings_and_cash",
+					],
 				},
 			},
 		});
@@ -402,7 +404,7 @@ describe("ApplicationIncomeAssetsQuestions", () => {
 		// Click Nein
 		fireEvent.click(screen.getByRole("button", { name: "Nein" }));
 
-		// Click Weiter (which calls saveAwaitingBenefits and receives the mocked next_step mapping to Page 6!)
+		// Click Weiter: the only open field of this section is on page 6
 		fireEvent.click(screen.getByRole("button", { name: "Weiter" }));
 
 		// Assert it skipped to Page 6!
@@ -552,9 +554,9 @@ describe("ApplicationIncomeAssetsQuestions", () => {
 			target: { value: "Sparkasse" },
 		});
 		fireEvent.change(screen.getByPlaceholderText("z.B. DE89 3704 0044 ..."), {
-			target: { value: "DE89370400441234567890" },
+			target: { value: "DE89370400440532013000" },
 		});
-		fireEvent.click(screen.getByRole("button", { name: "Zurück zum Antrag" }));
+		fireEvent.click(screen.getByRole("button", { name: "Abschnitt abschließen" }));
 		await waitFor(() => {
 			expect(mockUpdateSection).toHaveBeenCalledWith({
 				section: "financial",
@@ -562,7 +564,7 @@ describe("ApplicationIncomeAssetsQuestions", () => {
 					bankDetails: {
 						accountHolder: "Helmut Klar",
 						bankName: "Sparkasse",
-						iban: "DE89370400441234567890",
+						iban: "DE89370400440532013000",
 						bic: null,
 					},
 					validateEntireForm: false,
@@ -576,6 +578,27 @@ describe("ApplicationIncomeAssetsQuestions", () => {
 				"/dashboard/application/overview",
 			);
 		});
+	});
+
+	it("suggests the applicant as the account holder", async () => {
+		const profile = vi.mocked(useProfile)();
+		vi.mocked(useProfile).mockReturnValue({
+			...profile,
+			profileData: {
+				...profile.profileData,
+				personalData: { firstName: "Anna", lastName: "Schmidt" },
+			} as Profile,
+		});
+
+		render(
+			<MemoryRouter initialEntries={[{ pathname: "/", state: { page: 7 } }]}>
+				<ApplicationIncomeAssetsQuestions />
+			</MemoryRouter>,
+		);
+
+		expect(await screen.findByPlaceholderText("Helmut Klar")).toHaveValue(
+			"Anna Schmidt",
+		);
 	});
 
 	it("saves the employer and job title for employed applicants", async () => {

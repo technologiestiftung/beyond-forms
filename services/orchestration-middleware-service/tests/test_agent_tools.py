@@ -24,7 +24,10 @@ def mock_db():
 @pytest.fixture(autouse=True)
 def profile_values():
     """The validation engine's check of the values a write sends; accepts them unless a test says otherwise."""
-    with patch("src.agent.tools.check_profile_values") as check:
+    with (
+        patch("src.agent.tools.check_profile_values") as check,
+        patch("src.chat_cards.check_profile_values", new=check),
+    ):
         yield check
 
 

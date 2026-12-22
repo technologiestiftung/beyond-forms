@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from "react";
 /* eslint-disable complexity */
 import { useNavigate, useLocation } from "react-router-dom";
+import { continueWizard, wizardLocationState } from "../../../utils/wizard";
 import { useForm } from "react-hook-form";
 import type { UseFormRegisterReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -119,7 +120,12 @@ export const ApplicationHousingQuestions: React.FC = () => {
 	const { profileData, updateSection, isUpdating, refetch, isLoading } =
 		useProfile();
 
-	const [currentPage, setCurrentPage] = useState<number>(1);
+	const { page: startPage, wizardDone = [] } = wizardLocationState(
+		location.state,
+	);
+	const [currentPage, setCurrentPage] = useState<number>(startPage ?? 1);
+	const finishSection = () =>
+		continueWizard(navigate, wizardDone, AppRoutes.ApplicationHousingQuestions);
 	const [saveSuccess, setSaveSuccess] = useState(false);
 	const [saveError, setSaveError] = useState<string | null>(null);
 	const isInitializedRef = useRef(false);
@@ -468,7 +474,7 @@ export const ApplicationHousingQuestions: React.FC = () => {
 
 		const next = getNextPage(currentPage, currentValues);
 		if (next >= 9) {
-			navigate(AppRoutes.ApplicationHouseholdQuestions);
+			void finishSection();
 		} else {
 			setCurrentPage(next);
 		}

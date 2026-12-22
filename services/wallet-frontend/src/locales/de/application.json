@@ -7,6 +7,7 @@
 		}
 	},
 	"overview": {
+		"continue_wizard": "Fehlende Angaben ausfüllen",
 		"main_title": "Antrag auf Grundsicherung",
 		"document_auto_verified_banner": "Dein Antrag wurde basierend auf deinem Dokument \"{{documentName}}\" aktualisiert.",
 		"generate_notice_title": "Dein Antrag ist fast fertig! Du kannst ihn jederzeit runterladen.",
@@ -270,6 +271,8 @@
 		"questions": {
 			"name_title": "Wie ist Dein voller Name?",
 			"birth_title": "Wann und wo bist Du geboren?",
+			"birth_place_title": "Wo bist Du geboren?",
+			"birth_date_title": "Wann bist Du geboren?",
 			"gender_title": "Welches Geschlecht möchtest Du angeben?",
 			"address_title": "Wie lautet Deine aktuelle Wohnadresse?",
 			"no_fixed_address_label": "Ich habe aktuell keine feste Adresse",
@@ -278,9 +281,9 @@
 			"citizenship_title": "Was trifft auf Dich zu?",
 			"support_title": "Wirst Du betreut oder hast Du einen Beistand?",
 			"displaced_title": "Bist Du aus deinem Land vertrieben?",
-			"insurance_title": "Hast du eine von diesen Versicherungen?",
+			"insurance_title": "Welche dieser Versicherungen hast Du?",
 			"social_benefits_title": "Wartest Du im Moment auf eine Bewilligung für eine Sozialhilfeleistung?",
-			"insurance_subtitle": "Bitte wähle aus, welche Versicherungen Du hast, damit wir prüfen können, wie diese für Deinen Antrag berücksichtigt werden."
+			"insurance_subtitle": "Du kannst mehrere auswählen. Wir prüfen, wie sie für Deinen Antrag berücksichtigt werden."
 		},
 		"placeholders": {
 			"first_name": "Vorname eingeben",
@@ -425,7 +428,7 @@
 			"iban_placeholder": "z. B. DE89 3704 0044 ...",
 			"bic_label": "BIC",
 			"bic_placeholder": "z. B. WELADED1BER",
-			"submit_cta": "Zurück zum Antrag"
+			"submit_cta": "Abschnitt abschließen"
 		},
 		"options": {
 			"yes": "Ja",

@@ -2,6 +2,7 @@ import type {
 	Profile,
 	ProfileUpdatePayload,
 } from "../../schemas/profile.schema";
+import type { WizardState } from "../../utils/wizard";
 
 export interface ProfileResponse {
 	success: boolean;
@@ -10,13 +11,8 @@ export interface ProfileResponse {
 		profile?: Profile;
 		validation_status?: "draft" | "valid" | "unknown";
 		rules_warnings?: Array<{ field_path: string; message: string }>;
-		wizard_evaluation?: {
-			visited_steps: string[];
-			next_step: string;
-			required_documents: string[];
-			missing_fields: string[];
-			pending_step_id: string | null;
-		} | null;
+		/** The form's open fields after the save; null while the form logic is unavailable. */
+		wizard_evaluation?: WizardState | null;
 	};
 	validationErrors?: Array<{ field_path: string; message: string }>;
 }

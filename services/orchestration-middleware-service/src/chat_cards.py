@@ -12,7 +12,26 @@ from typing import Any, Optional
 import sqlalchemy as sa
 from pydantic import BaseModel, ValidationError
 
-from src.models import AssociatedPersons, Users, UsersUpdateWithRelations
+from sqlalchemy.orm import Session
+
+from src.models import (
+    AssetType,
+    AssociatedPersons,
+    AssociatedPersonsUpdate,
+    AssociationType,
+    IncomeType,
+    MaritalStatusType,
+    Users,
+    UsersUpdateWithRelations,
+)
+from src.services.form_context import PARTNER_TYPES
+from src.services.user_service import (
+    RELATION_KEYS,
+    missing_fields,
+    ProfileWriteError,
+    check_profile_values,
+    write_profile_payload,
+)
 
 MAX_TEXT_LENGTH = 255
 # ISO codes, picked from the countries list the frontend fills in
@@ -29,6 +48,7 @@ class CardInput:
     options_source: Optional[str] = None
     optional: bool = False
     income_type: Optional[str] = None
+    asset_type: Optional[str] = None
     max_length: int = MAX_TEXT_LENGTH
 
 
@@ -65,6 +85,9 @@ def _column(name: str) -> sa.Column:
 
 
 def _card_input(entry: dict) -> CardInput:
+    if "asset_type" in entry:
+        asset_type = entry["asset_type"]
+        return CardInput(f"asset_{_income_key(asset_type)}", "amount", asset_type=asset_type)
     if "income_type" in entry:
         # an income line left empty is stored as 0
         income_type = entry["income_type"]
@@ -118,14 +141,100 @@ def next_section(missing_fields: list[str]) -> Optional[dict[str, Any]]:
     }
 
 
-def card_step(fields: Any) -> Optional[dict[str, Any]]:
-    """The card for these fields, in the shape the cards render; None unless each is a profile column with
-    a fixed set of answers."""
-    known = {*Users.__table__.columns.keys(), *AssociatedPersons.__table__.columns.keys()}
-    if not isinstance(fields, list) or not fields or not all(isinstance(f, str) and f in known for f in fields):
+ASSET_FIELD_PREFIX = "assets."
+INCOME_FIELD_PREFIX = "income."
+WIZARD_INCOME_TYPES = (
+    IncomeType.OLD_AGE_PENSION,
+    IncomeType.REDUCED_EARNING_CAPACITY_PENSION,
+    IncomeType.SURVIVOR_PENSION,
+    IncomeType.EMPLOYMENT,
+    IncomeType.OTHER_SELF_EMPLOYMENT,
+    IncomeType.HEALTH_INSURANCE_BENEFITS,
+    IncomeType.ALIMONY,
+    IncomeType.RENTAL_AND_LEASING,
+)
+
+
+def _step_entry(field: Any) -> Optional[dict]:
+    """A card field: a profile column, or a money line as the form names it, `assets.<asset type>` or
+    `income.<income type>`."""
+    if not isinstance(field, str):
         return None
-    step = {"columns": [{"column": field} for field in dict.fromkeys(fields)]}
-    return step if all(_on_card(i) for i in card_inputs(step)) else None
+    if field.startswith(ASSET_FIELD_PREFIX):
+        asset_type = field.removeprefix(ASSET_FIELD_PREFIX)
+        return {"asset_type": asset_type} if asset_type in AssetType._value2member_map_ else None
+    if field.startswith(INCOME_FIELD_PREFIX):
+        income_type = field.removeprefix(INCOME_FIELD_PREFIX)
+        return {"income_type": income_type} if income_type in IncomeType._value2member_map_ else None
+    known = {*Users.__table__.columns.keys(), *AssociatedPersons.__table__.columns.keys()}
+    return {"column": field} if field in known else None
+
+
+def card_step(fields: Any, quick_only: bool = True) -> Optional[dict[str, Any]]:
+    """The card for these fields, in the shape the cards render; None unless each is a profile column or asset
+    line and, with `quick_only`, has a fixed set of answers."""
+    if not isinstance(fields, list) or not fields:
+        return None
+    entries = [_step_entry(field) for field in dict.fromkeys(fields)]
+    if not all(entries):
+        return None
+    step = {"columns": entries}
+    return step if not quick_only or all(_on_card(i) for i in card_inputs(step)) else None
+
+
+def _input_view(card_input: CardInput) -> dict[str, Any]:
+    view: dict[str, Any] = {"key": card_input.key, "kind": card_input.kind}
+    if card_input.options:
+        view["options"] = list(card_input.options)
+    if card_input.options_source:
+        view["options_source"] = card_input.options_source
+    if card_input.optional:
+        view["optional"] = True
+    return view
+
+
+WIZARD_FORM_TYPE = "antrag_grundsicherung_im_alter"
+
+
+def wizard_state(form_content: dict, section: Optional[str] = None) -> Optional[dict[str, Any]]:
+    """The wizard's next section, or `section`, for a profile tree; None while the validation engine is
+    unavailable."""
+    missing = missing_fields(WIZARD_FORM_TYPE, form_content)
+    return None if missing is None else wizard_section(missing, section)
+
+
+def _wizard_fields(path: list[str], person: str) -> list[dict[str, Any]]:
+    """How the wizard asks an open field: as its column, as a money line, or, for someone's income, as the
+    usual income lines. `input` is None for the money rows only the wizard's own pages ask."""
+    leaf = path[-1]
+    table = AssociatedPersons.__table__ if person == "partner" else Users.__table__
+    if leaf == "income":
+        names = [f"{INCOME_FIELD_PREFIX}{income_type.value}" for income_type in WIZARD_INCOME_TYPES]
+    elif leaf in table.columns or leaf.startswith(ASSET_FIELD_PREFIX):
+        names = [leaf]
+    else:
+        names = []
+    fields = []
+    for name in names:
+        step = card_step([name], quick_only=False)
+        input_view = _input_view(card_inputs(step)[0]) if step else None
+        fields.append({"path": " -> ".join(path), "field": name, "person": person, "input": input_view})
+    return fields or [{"path": " -> ".join(path), "field": leaf, "person": person, "input": None}]
+
+
+def wizard_section(missing: dict[str, Any], section: Optional[str] = None) -> dict[str, Any]:
+    """The open fields of the next section, or of `section`, in form order, for the wizard without the chat. Each
+    says whose it is and how to ask it. `missing_fields` lists all open fields, so the wizard can pick its next
+    page."""
+    paths = [field.split(" -> ") for field in missing["missing_fields"]]
+    if not paths:
+        return {"is_complete": True, "section": None, "fields": [], "missing_fields": []}
+    name = section or paths[0][0]
+    fields = []
+    for path in paths:
+        if path[0] == name:
+            fields += _wizard_fields(path, "partner" if "partner" in path else "applicant")
+    return {"is_complete": False, "section": name, "fields": fields, "missing_fields": missing["missing_fields"]}
 
 
 def option_key(value: Any) -> str:
@@ -229,13 +338,93 @@ def validate_card_answer(
     ]
     if errors:
         return None, errors
-    payload: dict[str, Any] = {key: value for key, value in values.items() if not inputs[key].income_type}
+    payload: dict[str, Any] = {
+        key: value for key, value in values.items() if not inputs[key].income_type and not inputs[key].asset_type
+    }
     income = [i for i in inputs.values() if i.income_type]
     if income:
         payload["income_entries"] = [
             {"income_type": i.income_type, "monthly_amount": values.get(i.key) or 0} for i in income
         ]
+    assets = [i for i in inputs.values() if i.asset_type]
+    if assets:
+        payload["asset_entries"] = [{"asset_type": i.asset_type, "amount": values.get(i.key)} for i in assets]
     try:
         return schema.model_validate(payload), []
     except ValidationError as error:
         return None, [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors()]
+
+
+PARTNER_BY_MARITAL_STATUS = {
+    MaritalStatusType.MARRIED: AssociationType.SPOUSE,
+    MaritalStatusType.REGISTERED_CIVIL_PARTNERSHIP: AssociationType.REGISTERED_PARTNER,
+    MaritalStatusType.COHABITING: AssociationType.COHABITING_PARTNER,
+}
+
+
+def card_person(user_row: Users, person: str) -> AssociatedPersons:
+    """The person a card is about: a stored person by id, or the partner, added from the marital status
+    while nobody has entered them yet."""
+    people = sorted(user_row.associated_persons, key=lambda p: p.sort_order or 0)
+    if person != "partner":
+        stored = next((p for p in people if str(p.id) == person), None)
+        if stored is None:
+            raise ProfileWriteError(f"no stored person with id {person}")
+        return stored
+    partner = next((p for p in people if p.association_type in PARTNER_TYPES), None)
+    if partner is None:
+        association_type = PARTNER_BY_MARITAL_STATUS.get(user_row.marital_status)
+        if association_type is None:
+            raise ProfileWriteError("the user has no spouse or partner; their marital status comes first")
+        partner = AssociatedPersons(association_type=association_type, sort_order=len(people))
+        user_row.associated_persons.append(partner)
+    return partner
+
+
+def validate_person_answer(
+    step: dict, values: Any
+) -> tuple[Optional[tuple[BaseModel, Optional[BaseModel]]], list[str]]:
+    """Checks a card about another person: their columns against `associated_persons`, and their money lines as
+    the user's rows, which `write_card_answer` then gives the person."""
+    if not isinstance(values, dict):
+        return None, ["values must be an object"]
+    money = {"columns": [entry for entry in step["columns"] if "column" not in entry]}
+    columns = {"columns": [entry for entry in step["columns"] if "column" in entry]}
+    money_keys = {i.key for i in card_inputs(money)}
+    errors: list[str] = []
+    payload = rows = None
+    if columns["columns"]:
+        payload, errors = validate_card_answer(
+            columns, {k: v for k, v in values.items() if k not in money_keys}, AssociatedPersonsUpdate
+        )
+    else:
+        errors = [f"{key} is not part of this card" for key in values if key not in money_keys]
+        payload = AssociatedPersonsUpdate()
+    if money["columns"] and not errors:
+        rows, errors = validate_card_answer(money, {k: v for k, v in values.items() if k in money_keys})
+    return (None, errors) if errors else ((payload, rows), [])
+
+
+def write_card_answer(
+    db: Session, user_row: Users, person: Optional[str], payload: BaseModel, rows: Optional[BaseModel] = None
+) -> None:
+    """Writes a validated card answer onto the user, or onto `person` (`partner` or a stored id) with `rows`, their
+    money lines. Raises ProfileWriteError or ValidationEngineUnavailable; the caller commits."""
+    if person not in (None, "applicant"):
+        fields = payload.model_dump(exclude_unset=True)
+        check_profile_values({}, [fields])
+        row = card_person(user_row, person)
+        for key, value in fields.items():
+            setattr(row, key, value)
+        if rows is not None:
+            owned = {
+                key: [{**item, "person_sort_order": row.sort_order} for item in items]
+                for key, items in rows.model_dump(exclude_unset=True, include=RELATION_KEYS).items()
+            }
+            write_profile_payload(db, user_row, UsersUpdateWithRelations.model_validate(owned))
+        return
+    check_profile_values(
+        payload.model_dump(exclude_unset=True, exclude=RELATION_KEYS),
+        [p.model_dump(exclude_unset=True) for p in payload.associated_persons or []],
+    )
+    write_profile_payload(db, user_row, payload)

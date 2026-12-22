@@ -29,6 +29,7 @@ export const AppRoutes = {
 	ApplicationHealthIntro: "/dashboard/application/health",
 	ApplicationHealthQuestions: "/dashboard/application/health/questions",
 	ApplicationUploadOptions: "/dashboard/application/upload-options",
+	ApplicationFormSection: "/dashboard/application/form/:section",
 
 	ProfilePersonalDataUpload: "/profile/personal/upload",
 	ProfileSettings: "/profile/settings",

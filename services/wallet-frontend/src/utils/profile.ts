@@ -5,6 +5,9 @@ import {
 	type RequiredDocumentSlot,
 } from "../config/applicationConfig";
 import { AppRoutes } from "../constants/routes";
+import { getMockProfileStorageKey } from "./mockProfileStorage";
+
+export { getMockProfileStorageKey };
 import {
 	EuroIcon,
 	CrossIcon,
@@ -864,14 +867,6 @@ export const parseAddressString = (addressStr: string) => {
 
 	return result;
 };
-
-/**
- * Returns the localStorage key used to store the mock profile data.
- */
-export function getMockProfileStorageKey(phoneNumber?: string): string {
-	const suffix = phoneNumber || "default";
-	return `beyond-forms-mock-profile-${suffix}`;
-}
 
 /**
  * Executes a mock auto-verification flow for a specific document and updates the profile data.
