@@ -172,13 +172,12 @@ async def voice_chat(
 
     conv_service = ConversationService(db, user_row.id)
     conversation = conv_service.get_or_create_in_progress_conversation()
+    db.query(Conversations).filter(Conversations.id == conversation.id).with_for_update().one()
     history = conv_service.load_model_messages(conversation.id, limit=CHAT_CONTEXT_WINDOW_SIZE)
     # the call answers the cards still open
     closed = [ModelRequest(parts=parts)] if (parts := closed_cards(history)) else []
     deps = KlaroDeps(db=db, user_row=user_row)
     await refresh_state(deps)
-    # a call may last minutes: don't hold a pooled connection meanwhile
-    db.commit()
     realtime = klaro_voice_agent.realtime(
         build_realtime_model(),
         deps=deps,
@@ -216,6 +215,8 @@ async def voice_chat(
     close_code = 1000
     try:
         async with realtime.session() as session:
+            # commits, which also releases the lock and the pooled connection for the length of the call
+            conv_service.save_model_messages(conversation.id, closed)
             await websocket.send_json({"type": "ready"})
             await _until_first_done(upstream(), audio(), transcripts(), events())
     except Exception:
@@ -229,7 +230,7 @@ async def voice_chat(
                 for message in session.new_messages()
                 if (parts := [p for p in message.parts if not isinstance(p, SystemPromptPart)])
             ]
-            conv_service.save_model_messages(conversation.id, [*closed, *messages])
+            conv_service.save_model_messages(conversation.id, messages)
         if websocket.client_state == WebSocketState.CONNECTED:
             await websocket.close(close_code)
 
