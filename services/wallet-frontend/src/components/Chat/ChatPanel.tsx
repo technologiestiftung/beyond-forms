@@ -1,4 +1,4 @@
-import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { chatService } from "../../services/chat";
@@ -37,16 +37,33 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
 	const sendMessage = useChatStore((s) => s.sendMessage);
 	const answerCard = useChatStore((s) => s.answerCard);
 	const newChat = useChatStore((s) => s.newChat);
-	// The desktop side panel starts open; the mobile sheet has no room for it.
-	const [showChatHistory, setShowChatHistory] = useState(isDesktop);
+	const [showChatHistory, setShowChatHistory] = useState(false);
 	const messagesRef = useRef<HTMLDivElement>(null);
-	const lastMessageCountRef = useRef(messages.length);
+	const contentRef = useRef<HTMLDivElement>(null);
+	// follows new content until the user scrolls up
+	const pinnedRef = useRef(true);
+	// last seen scrollTop, synced after our own scrolls so only the user's count as "up"
+	const lastTopRef = useRef(0);
+
+	// Desktop keeps the conversation in view and opens history beside it.
+	const showsSideHistory = isDesktop && showChatHistory;
+	const showsInlineHistory = !isDesktop && showChatHistory;
+
+	const scrollToBottom = useCallback(() => {
+		pinnedRef.current = true;
+		const el = messagesRef.current;
+		if (el) {
+			el.scrollTo({ top: el.scrollHeight });
+			lastTopRef.current = el.scrollTop;
+		}
+	}, []);
 
 	const submitUserMessage = useCallback(
 		(text: string) => {
+			scrollToBottom();
 			void sendMessage(text);
 		},
-		[sendMessage],
+		[sendMessage, scrollToBottom],
 	);
 
 	// the server opens the user's first chat with it
@@ -56,27 +73,40 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
 		staleTime: Infinity,
 	});
 
-	useLayoutEffect(() => {
-		if (showChatHistory) {
-			return;
-		}
+	useEffect(() => {
 		const el = messagesRef.current;
-		if (!el) {
-			return;
+		const content = contentRef.current;
+		if (showsInlineHistory || !el || !content) {
+			return undefined;
 		}
-		const isNewMessage = messages.length > lastMessageCountRef.current;
-		lastMessageCountRef.current = messages.length;
+		pinnedRef.current = true;
+		lastTopRef.current = el.scrollTop;
 
-		const isNearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 150;
+		const onScroll = () => {
+			// a few px of slack for fractional scroll positions when zoomed
+			if (el.scrollHeight - el.scrollTop - el.clientHeight < 4) {
+				pinnedRef.current = true;
+			} else if (el.scrollTop < lastTopRef.current) {
+				// only the user scrolls up: following new content only scrolls down
+				pinnedRef.current = false;
+			}
+			lastTopRef.current = el.scrollTop;
+		};
 
-		if (isNewMessage || isNearBottom) {
-			el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-		}
-	}, [messages, isLoading, error, showChatHistory]);
-
-	// Desktop keeps the conversation in view and opens history beside it.
-	const showsSideHistory = isDesktop && showChatHistory;
-	const showsInlineHistory = !isDesktop && showChatHistory;
+		const observer = new ResizeObserver(() => {
+			if (pinnedRef.current) {
+				el.scrollTop = el.scrollHeight;
+				lastTopRef.current = el.scrollTop;
+			}
+		});
+		observer.observe(content);
+		observer.observe(el);
+		el.addEventListener("scroll", onScroll, { passive: true });
+		return () => {
+			observer.disconnect();
+			el.removeEventListener("scroll", onScroll);
+		};
+	}, [showsInlineHistory]);
 
 	return (
 		<div data-testid="chat-panel" className="flex min-h-0 flex-1 gap-5">
@@ -134,7 +164,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
 							className="min-h-0 flex-1 overflow-y-auto px-5 py-6"
 							data-testid="chat-message-list"
 						>
-							<div className="flex flex-col gap-6">
+							<div ref={contentRef} className="flex flex-col gap-6">
 								{greeting.isPending && <ChatTypingIndicator />}
 								{greeting.data && !greeting.isFetching && (
 									// a new key once the chat starts, so a new chat streams it again
@@ -158,9 +188,10 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
 												key={msg.id}
 												message={msg}
 												disabled={isLoading}
-												onSubmit={(values) =>
-													void answerCard(msg.toolCallId, values)
-												}
+												onSubmit={(values) => {
+													scrollToBottom();
+													void answerCard(msg.toolCallId, values);
+												}}
 											/>
 										);
 									}
