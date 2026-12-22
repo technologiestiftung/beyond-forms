@@ -231,16 +231,22 @@ async def voice_chat(
         close_code = 1011
         raise
     finally:
-        if session is not None:
-            # the state was recomputed for each request of the call, as it is for each request of a chat
-            messages = [
-                dataclasses.replace(message, parts=parts)
-                for message in session.new_messages()
-                if (parts := [p for p in message.parts if not isinstance(p, SystemPromptPart)])
-            ]
-            conv_service.save_model_messages(conversation.id, messages)
-        if websocket.client_state == WebSocketState.CONNECTED:
-            await websocket.close(close_code)
+        try:
+            if session is not None:
+                # the state was recomputed for each request of the call, as it is for each request of a chat
+                messages = [
+                    dataclasses.replace(message, parts=parts)
+                    for message in session.new_messages()
+                    if (parts := [p for p in message.parts if not isinstance(p, SystemPromptPart)])
+                ]
+                # raises once a new chat has closed the conversation
+                conv_service.save_model_messages(conversation.id, messages)
+        except Exception:
+            close_code = 1011
+            raise
+        finally:
+            if websocket.client_state == WebSocketState.CONNECTED:
+                await websocket.close(close_code)
 
 
 async def _lock_conversation(db: Session, conversation_id: uuid.UUID) -> None:
@@ -253,9 +259,13 @@ async def _lock_conversation(db: Session, conversation_id: uuid.UUID) -> None:
 async def _until_first_done(*coroutines) -> None:
     """Runs the coroutines until the first one ends, cancels the rest and raises what the first raised."""
     tasks = [asyncio.create_task(c) for c in coroutines]
-    done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-    for task in pending:
-        task.cancel()
+    try:
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        # also when the caller is cancelled: nothing may still use the session once the caller cleans up
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
     for task in done:
         task.result()
 

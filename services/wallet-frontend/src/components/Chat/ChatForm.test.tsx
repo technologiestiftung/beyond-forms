@@ -207,7 +207,13 @@ describe("ChatForm", () => {
 	it("locks the input during a call, shows its transcripts and hangs up", async () => {
 		useChatStore.setState({ messages: [] });
 		let callbacks!: VoiceCallCallbacks;
-		const hangUp = vi.fn(async () => {});
+		let saved!: () => void;
+		const hangUp = vi.fn(
+			() =>
+				new Promise<void>((resolve) => {
+					saved = resolve;
+				}),
+		);
 		vi.mocked(chatService.startVoiceCall).mockImplementationOnce(async (c) => {
 			callbacks = c;
 			return hangUp;
@@ -240,6 +246,13 @@ describe("ChatForm", () => {
 
 		expect(hangUp).toHaveBeenCalledOnce();
 		expect(call).toHaveAttribute("aria-pressed", "false");
+		expect(call).toBeDisabled();
+		expect(input).toBeDisabled();
+
+		await act(async () => {
+			saved();
+		});
+		expect(call).not.toBeDisabled();
 		expect(input).not.toBeDisabled();
 	});
 

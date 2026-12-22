@@ -26,9 +26,9 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 	const [recording, setRecording] = useState(false);
 	const [micError, setMicError] = useState(false);
 	const startVoiceCall = useChatStore((s) => s.startVoiceCall);
-	const hangUp = useRef<(() => void) | null>(null);
+	const hangUp = useRef<(() => Promise<void>) | null>(null);
 	const unmounted = useRef(false);
-	const [call, setCall] = useState<"off" | "starting" | "on">("off");
+	const [call, setCall] = useState<"off" | "starting" | "on" | "ending">("off");
 	const [callError, setCallError] = useState(false);
 
 	const stop = () => {
@@ -92,9 +92,14 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 
 	const toggleCall = async () => {
 		if (hangUp.current) {
-			hangUp.current();
+			const end = hangUp.current;
 			hangUp.current = null;
-			setCall("off");
+			// text stays locked until the call is saved, or a reply would miss the spoken turns
+			setCall("ending");
+			await end();
+			if (!unmounted.current) {
+				setCall("off");
+			}
 			return;
 		}
 		session.current++;
@@ -111,7 +116,7 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 				setCallError(failed);
 			});
 			if (unmounted.current) {
-				end();
+				void end();
 			} else if (!ended) {
 				hangUp.current = end;
 				setCall("on");
@@ -136,7 +141,7 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 		unmounted.current = false;
 		return () => {
 			unmounted.current = true;
-			hangUp.current?.();
+			void hangUp.current?.();
 		};
 	}, []);
 
@@ -233,7 +238,11 @@ export const ChatForm: React.FC<ChatFormProps> = ({ submitUserMessage }) => {
 				<button
 					type="button"
 					onClick={toggleCall}
-					disabled={call === "starting" || (call === "off" && isLoading)}
+					disabled={
+						call === "starting" ||
+						call === "ending" ||
+						(call === "off" && isLoading)
+					}
 					data-testid="chat-call"
 					className={`size-12 flex items-center justify-center rounded-full text-white disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary-blue-500 transition-colors shrink-0 ${call === "on" ? "bg-red-600 hover:bg-red-600/90" : "bg-primary-blue-500 hover:bg-primary-blue-500/90"}`}
 					aria-label={t(call === "on" ? "end_call" : "start_call")}

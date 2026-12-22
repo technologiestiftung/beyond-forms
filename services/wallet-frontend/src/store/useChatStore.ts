@@ -337,7 +337,12 @@ export const useChatStore = create<ChatState>()(
 					}
 				},
 
-				reset: () => set({ messages: [], isLoading: false, error: null }),
+				reset: () => {
+					// on logout: a call still open would write its late transcripts back to session storage
+					conversation++;
+					void endCall?.();
+					set({ messages: [], isLoading: false, error: null });
+				},
 			};
 		},
 		{

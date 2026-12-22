@@ -122,6 +122,22 @@ describe("useChatStore", () => {
 		expect(chatService.newChat).toHaveBeenCalledOnce();
 	});
 
+	it("ends the call on reset and drops its late transcripts", async () => {
+		let callbacks!: VoiceCallCallbacks;
+		const stop = vi.fn(async () => {});
+		vi.mocked(chatService.startVoiceCall).mockImplementationOnce(async (c) => {
+			callbacks = c;
+			return stop;
+		});
+		await useChatStore.getState().startVoiceCall(vi.fn());
+
+		useChatStore.getState().reset();
+		callbacks.onTranscript(0, "user", "Hallo");
+
+		expect(stop).toHaveBeenCalledOnce();
+		expect(useChatStore.getState().messages).toEqual([]);
+	});
+
 	it("closes open cards only once the call is ready", async () => {
 		showCard();
 		await useChatStore.getState().sendMessage("Weiter");
